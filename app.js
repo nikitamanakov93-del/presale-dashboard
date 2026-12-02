@@ -5,7 +5,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const FILES = ['weeks', 'reasons', 'deals'];
-  const OPT_FILES = ['tags', 'payments']; // необязательные: нет файла — блок/вкладка скрываются
+  const OPT_FILES = ['tags', 'payments', 'tagmove']; // необязательные: нет файла — блок/вкладка скрываются
   const SKEY = 'dash-key-v1';
   const te = new TextEncoder();
   const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -150,6 +150,8 @@
     if (data.weeks.managers.some((m) => m.id === h.get('m'))) S.mgr = h.get('m');
     $('#viewTagsBtn').hidden = !data.tags;
     if (data.tags && h.get('v') === 'tags') S.view = 'tags';
+    $('#viewTagmoveBtn').hidden = !data.tagmove;
+    if (data.tagmove && h.get('v') === 'tagmove') S.view = 'tagmove';
     $('#app').hidden = false;
     $('#logoutBtn').hidden = !S.encrypted;
     initControls();
@@ -231,17 +233,19 @@
 
   /* ---------------- views ---------------- */
   function applyView(animate) {
-    const tags = S.view === 'tags';
-    $('#viewActivity').hidden = tags;
+    const tags = S.view === 'tags', tm = S.view === 'tagmove';
+    $('#viewActivity').hidden = tags || tm;
     $('#viewTags').hidden = !tags;
-    $('#weekSel').closest('.select').hidden = tags;
+    $('#viewTagmove').hidden = !tm;
+    $('#weekSel').closest('.select').hidden = tags || tm;
     $$('#views button').forEach((b) => { const on = b.dataset.v === S.view; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-    document.title = tags ? 'Пресейл DreamJob — теги' : 'Пресейл DreamJob — активность';
+    document.title = tm ? 'Пресейл DreamJob — движение по тегам' : tags ? 'Пресейл DreamJob — теги' : 'Пресейл DreamJob — активность';
     destroyCharts(); // графики скрытой вкладки имеют нулевой размер — пересоздаём на видимой
     renderCurrent(animate);
   }
   function renderCurrent(animate) {
-    if (S.view === 'tags') { saveHash(); if (window.Chart) setChartDefaults(); renderTags(animate); }
+    if (S.view === 'tagmove') { saveHash(); renderTagmove(); }
+    else if (S.view === 'tags') { saveHash(); if (window.Chart) setChartDefaults(); renderTags(animate); }
     else renderAll(animate);
   }
 
@@ -1328,6 +1332,97 @@
     grid.innerHTML = html;
     grid.classList.toggle('by-mgr', T.webDist === 'mgr');
     requestAnimationFrame(() => $$('#webDistGrid .dist-bar i').forEach((b) => (b.style.width = b.dataset.w + '%')));
+  }
+
+  /* ---------------- Движение по тегам ---------------- */
+  const TM = { tag: null, mgr: 'all' };
+  const TM_B = [
+    { id: 'new', t: 'Новый лид — не взят', boss: 'ещё не в работе', c: '#94a3b8' },
+    { id: 'work', t: 'В работе — касания', boss: 'взято в работу', c: '#2b9bd8' },
+    { id: 'sales', t: 'Приглашён на встречу (передан в продажи)', boss: 'клиент согласовал время встречи', c: '#ca8a04' },
+    { id: 'consent', t: 'Согласие, счёт выставлен', boss: 'клиент перешёл к покупке', c: '#16a34a' },
+    { id: 'paid', t: 'Оплачено', boss: 'клиент заключил контракт', c: '#166534' },
+    { id: 'lost', t: 'Отказ', boss: 'отказы', c: '#e07a7a' },
+  ];
+  const tmBucket = (d) => {
+    if (d.paid) return 'paid'; if (d.consent) return 'consent';
+    const s = d.stage || '';
+    if (s === 'Передан в продажи') return 'sales'; if (s === 'Отказ от покупки') return 'lost';
+    if (/Обогащение|касание/.test(s)) return 'work';
+    return 'new';
+  };
+  const tmSS = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (e) { return null; } };
+  const tmTag = () => S.data.tagmove.tags.find((t) => t.id === TM.tag) || S.data.tagmove.tags[0];
+  const tmShort = (name) => ((S.data.tagmove.managers || []).find((m) => m.name === name) || {}).short || name || '—';
+  const tmColor = (name) => { const i = (S.data.tagmove.managers || []).findIndex((m) => m.name === name); return i < 0 ? '#94a3b8' : `var(--m${(i % 3) + 1})`; };
+  function initTagmove() {
+    const D = S.data.tagmove;
+    TM.tag = tmSS('dash-tm-tag') || (D.tags.find((t) => t.id === '6') || D.tags[0]).id;
+    if (!D.tags.some((t) => t.id === TM.tag)) TM.tag = D.tags[0].id;
+    TM.mgr = tmSS('dash-tm-mgr') || 'all';
+    const cnt = (t) => D.deals.filter((d) => d.tag === t.id && (t.kind === 'web' || d.g4)).length;
+    const chip = (t) => `<button type="button" class="chip" data-id="${esc(t.id)}">${t.kind === 'tag' ? esc(t.id) + ' · ' : ''}${esc(t.short)} <b>${fmt(cnt(t))}</b></button>`;
+    $('#tmTags').innerHTML = D.tags.filter((t) => t.kind === 'tag').map(chip).join('');
+    $('#tmWeb').innerHTML = D.tags.filter((t) => t.kind === 'web').map(chip).join('');
+    $('#tmWeb').closest('.tm-row').hidden = !D.tags.some((t) => t.kind === 'web');
+    const pick = (e) => { const b = e.target.closest('.chip'); if (!b) return; TM.tag = b.dataset.id; tmSS('dash-tm-tag', TM.tag); renderTagmove(); };
+    $('#tmTags').onclick = pick; $('#tmWeb').onclick = pick;
+    $('#tmMgr').innerHTML = [`<button type="button" class="chip" data-m="all">Все</button>`].concat((D.managers || []).map((m, i) =>
+      `<button type="button" class="chip" data-m="${esc(m.name)}"><span class="dot" style="background:var(--m${(i % 3) + 1})"></span>${esc(m.short)}</button>`)).join('');
+    $('#tmMgr').onclick = (e) => { const b = e.target.closest('.chip'); if (!b) return; TM.mgr = b.dataset.m; tmSS('dash-tm-mgr', TM.mgr); renderTagmove(); };
+    $('#tmG4').onchange = renderTagmove;
+    $('#tmBar').onclick = $('#tmKp').onclick = (e) => { const a = e.target.closest('[data-b]'); if (a) tmOpen(a.dataset.b); };
+  }
+  function tmOpen(id) { const el = document.getElementById('tm-s-' + id); if (!el) return; el.open = true; tmSS('dash-tm-sec-' + id, '1'); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  function tmProg(d, b) {
+    const S_ = (on, txt, cls, tip) => `<span class="tm-st ${on ? cls : ''}" title="${tip}">${txt}</span>`;
+    let h = S_(d.touch >= 1 || d.sales || d.consent || /Обогащение|касание|Передан/.test(d.stage), 'В', 'y', 'была в работе');
+    for (let i = 1; i <= 5; i++) h += S_(d.touch >= i, i, 'y', `${i}-е касание`);
+    h += S_(d.sales || d.stage === 'Передан в продажи', 'Вс', 'y', 'передана в продажи');
+    h += S_(d.consent, 'Сг', 'y', 'согласие') + S_(d.paid, '₽', 'y', 'оплата') + S_(b === 'lost', '✕', 'x', 'отказ');
+    return `<div class="tm-prog">${h}</div>`;
+  }
+  function renderTagmove() {
+    const D = S.data.tagmove;
+    if (!TM.tag) initTagmove();
+    const tag = tmTag(), web = tag.kind === 'web';
+    $$('#tmTags .chip, #tmWeb .chip').forEach((c) => c.classList.toggle('on', c.dataset.id === tag.id));
+    $$('#tmMgr .chip').forEach((c) => c.classList.toggle('on', c.dataset.m === TM.mgr));
+    $('#tmG4').disabled = web; $('#tmG4note').textContent = web ? 'у вебинаров фильтр группы не применяется' : '';
+    const g4 = $('#tmG4').checked && !web;
+    const L = D.deals.filter((d) => d.tag === tag.id && (!g4 || d.g4) && (TM.mgr === 'all' || d.mgr === TM.mgr));
+    const upd = web ? (D.webUpdated || D.updated) : D.updated;
+    $('#tmAsOf').textContent = `Данные на ${dLong(upd)}`;
+    $('#footSrc').textContent = 'Источник: AmoCRM (теги, журнал этапов), таблица «PRE SALE Оплаты».';
+    $('#footUpd').textContent = dLong(upd);
+    $('#tmTitle').textContent = (web ? 'Вебинар: ' : `Тег ${tag.id}: `) + tag.name;
+    const by = {}; TM_B.forEach((b) => (by[b.id] = [])); L.forEach((d) => by[tmBucket(d)].push(d));
+    const worked = L.length - by.new.length;
+    $('#tmTsub').textContent = `${fmt(L.length)} ${plural(L.length, 'сделка', 'сделки', 'сделок')}${g4 ? ' группы 4+' : ''}${TM.mgr !== 'all' ? ' · ' + TM.mgr : ''} · взято в работу ${fmt(worked)}${L.length ? ` (${(Math.round(worked / L.length * 1000) / 10).toLocaleString('ru-RU')}%)` : ''}`;
+    $('#tmBar').innerHTML = TM_B.filter((b) => by[b.id].length).map((b) => `<a data-b="${b.id}" style="background:${b.c};flex:${by[b.id].length}" title="${esc(b.t)}">${fmt(by[b.id].length)}</a>`).join('');
+    $('#tmKp').innerHTML = TM_B.map((b) => `<div class="tm-k" data-b="${b.id}"><div class="v">${fmt(by[b.id].length)}</div><div class="t"><i style="background:${b.c}"></i>${esc(b.t)}</div></div>`).join('');
+    const url = (id) => (D.url || 'https://nikolaybelov.amocrm.ru/leads/detail/{}').replace('{}', encodeURIComponent(id));
+    let h = '';
+    TM_B.forEach((b) => {
+      const arr = by[b.id]; if (!arr.length) return;
+      arr.sort((x, y) => (y.touch - x.touch) || String(x.mgr || '').localeCompare(String(y.mgr || '')) || String(x.name).localeCompare(String(y.name)));
+      const lost = b.id === 'lost', money = b.id === 'paid' || b.id === 'consent';
+      let extra = '';
+      if (lost) {
+        const rc = {}; arr.forEach((d) => { const r = d.reason || 'причина не выгружена'; rc[r] = (rc[r] || 0) + 1; });
+        extra = `<div class="tm-reasons">${Object.entries(rc).sort((a, c) => c[1] - a[1]).map(([r, n]) => `<span class="tm-pill">${esc(r)} · <b>${fmt(n)}</b></span>`).join('')}</div>`;
+      }
+      const saved = tmSS('dash-tm-sec-' + b.id), open = saved == null ? !lost : saved === '1';
+      h += `<details class="card tm-sec" id="tm-s-${b.id}"${open ? ' open' : ''}><summary><span class="sw" style="background:${b.c}"></span>${esc(b.t)}<span class="n">${fmt(arr.length)}</span><span class="boss">${esc(b.boss)}</span><span class="chev"></span></summary>${extra}
+        <div class="tm-wrap"><table class="tm-l"><thead><tr><th>Компания</th><th>Менеджер</th><th class="c">Гр.</th><th class="c">Вак.</th><th>Этап AmoCRM</th><th>Прогресс по воронке</th>${lost ? '<th>Причина отказа</th>' : money ? '<th>Сумма</th>' : ''}</tr></thead><tbody>` +
+        arr.map((d) => `<tr><td><a href="${esc(url(d.id))}" target="_blank" rel="noopener noreferrer">${esc(String(d.name).replace(/^Автосделка:\s*/, ''))}</a></td>
+          <td><span class="tm-mg"><i style="background:${tmColor(d.mgr)}"></i>${esc(tmShort(d.mgr))}</span></td><td class="c">${d.group ?? '—'}</td><td class="c">${d.vac ?? '—'}</td>
+          <td><span class="tm-pill">${esc(String(d.stage).replace(/\s+/g, ' '))}</span></td><td>${tmProg(d, b.id)}</td>
+          ${lost ? `<td class="sm">${d.reason ? esc(d.reason) : '<span class="muted">не выгружена</span>'}</td>` : money ? `<td class="sm" style="white-space:nowrap">${d.amount != null ? fmtRub(d.amount) : '—'}${d.payMatch === 'name' ? ' <span class="muted" title="в таблице оплат другой id сделки">· по названию</span>' : ''}</td>` : ''}</tr>`).join('') +
+        '</tbody></table></div></details>';
+    });
+    $('#tmSecs').innerHTML = h || '<div class="card muted">Нет сделок</div>';
+    $$('#tmSecs details.tm-sec').forEach((el) => el.addEventListener('toggle', () => tmSS(el.id.replace('tm-s-', 'dash-tm-sec-'), el.open ? '1' : '0')));
   }
 
     // перерисовать графики при смене системной темы, если пользователь тему не выбирал

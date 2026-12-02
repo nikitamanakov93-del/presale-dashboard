@@ -70,6 +70,8 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-5M11 16V7M16 16v-8M21 16V4"/></svg>Активность за неделю</button>
         <button type="button" role="tab" data-v="tags" aria-selected="false" id="viewTagsBtn" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.5"/></svg>Теги</button>
+        <button type="button" role="tab" data-v="tagmove" aria-selected="false" id="viewTagmoveBtn" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12M3 12h8M3 17h4M17 5l4 4-4 4M21 9h-8"/></svg>Движение по тегам</button>
       </nav>
 
       <div id="viewActivity">
@@ -292,6 +294,41 @@
           </details>
         </section>
       </div><!-- /viewTags -->
+
+      <!-- ===================== Движение по тегам ===================== -->
+      <div id="viewTagmove" hidden>
+        <section class="hero">
+          <div>
+            <h1>Движение по тегам</h1>
+            <p id="tmSub" class="muted">Где сейчас каждая сделка выгрузки</p>
+          </div>
+          <span class="asof" id="tmAsOf">Данные на —</span>
+        </section>
+        <section class="card tm-pick">
+          <div class="tm-row"><span class="tm-lbl">Выгрузки</span><div class="chips" id="tmTags"></div></div>
+          <div class="tm-row"><span class="tm-lbl">Вебинары</span><div class="chips" id="tmWeb"></div></div>
+          <div class="tm-row"><span class="tm-lbl">Менеджер</span><div class="chips" id="tmMgr"></div>
+            <label class="tm-g4"><input type="checkbox" id="tmG4" checked> только группа 4+</label><span class="muted sm" id="tmG4note"></span></div>
+        </section>
+        <section class="card tm-head">
+          <h2 id="tmTitle"></h2>
+          <div class="muted sm" id="tmTsub"></div>
+          <div class="tm-bar" id="tmBar"></div>
+          <div class="tm-kp" id="tmKp"></div>
+          <div class="tm-nodata">Нет данных по лидам (в AmoCRM нет таких этапов и полей): <span>Верифицирован</span><span>Вышел на ЛПР</span><span>Получил материалы</span><span>Пришёл на презентацию</span><span>Получил КП</span></div>
+        </section>
+        <div id="tmSecs" class="tm-secs"></div>
+        <details class="card method">
+          <summary><h2>Как читать</h2></summary>
+          <div class="method-body"><dl>
+            <dt>Секции</dt><dd>Где сделка сейчас — этап AmoCRM из последней выгрузки тега. Слева направо: новый лид → касания → приглашён на встречу (передан в продажи) → согласие → оплата → отказ. Сделки с этапа «Обогащение и поиск данных» — в «В работе», этап виден в колонке «Этап AmoCRM». Клик по заголовку секции сворачивает её в одну строку.</dd>
+            <dt>Прогресс</dt><dd>В — была в рабочем этапе (обогащение, касание или продажи); 1…5 — до какого касания доходила (текущий этап и журнал смен этапов с 01.10); Вс — передана в продажи, встреча согласована; Сг — согласие в таблице оплат; ₽ — оплачено; ✕ — отказ. Серый маркер — события нет в наших данных.</dd>
+            <dt>Согласия и оплаты</dt><dd>Из таблицы «PRE SALE Оплаты». Если в таблице другой id сделки, связь по точному названию — помечено «по названию».</dd>
+            <dt>Отказы</dt><dd>Причина — с карточки сделки, если мы её выгружали; иначе «не выгружена».</dd>
+            <dt>Фильтры</dt><dd>Сделки Анны Николайчук не учитываются. «Только группа 4+» — для выгрузок 1–8; у вебинаров фильтр группы не применяется.</dd>
+          </dl></div>
+        </details>
+      </div><!-- /viewTagmove -->
     </main>
 
     <footer class="footer">
