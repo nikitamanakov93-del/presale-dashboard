@@ -1066,7 +1066,7 @@
   }
 
   /* ---------------- теги ---------------- */
-  const TAG_COLORS = ['#4f46e5', '#0ea5e9', '#e11d48', '#f59e0b', '#10b981', '#a855f7', '#64748b'];
+  const TAG_COLORS = ['#4f46e5', '#0ea5e9', '#e11d48', '#f59e0b', '#10b981', '#a855f7', '#64748b', '#db2777', '#65a30d'];
   const T = { tag: '', dist: 'tag', web: '', webDist: 'tag', tagVis: {}, webVis: {} };
   const TAG_VIS_KEY = 'dash-tag-vis-v1';
   const WEB_VIS_KEY = 'dash-web-vis-v1';
