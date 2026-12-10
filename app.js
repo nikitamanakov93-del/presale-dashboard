@@ -1351,6 +1351,18 @@
     if (/Обогащение|касание/.test(s)) return 'work';
     return 'new';
   };
+  const tmLprCells = (d) => {
+    const ic = { 'да': '<span class="lp lp-y" title="ЛПР выявлен">✔ да</span>', 'нет': '<span class="lp lp-n" title="ЛПР не выявлен">✕ нет</span>', 'неизвестно': '<span class="lp lp-u" title="нет данных">? неизвестно</span>' }[d.lpr] || '<span class="lp lp-u" title="данные по ЛПР не собраны">?</span>';
+    const src = d.lpr_src ? '<div class="lp-src">' + esc(d.lpr_src) + (d.lvl ? ' · ур.: ' + esc(d.lvl) : '') + '</div>' : '';
+    const who = d.contact ? '<div class="tk-n">' + (d.reached === false ? '<span class="tk-no">не дозвонились · </span>' : '') + esc(d.contact) + '</div>' + (d.position ? '<div class="tk-p">' + esc(d.position) + '</div>' : '<div class="tk-p muted">должность не указана</div>') : '<span class="muted">контакта нет</span>';
+    return '<td class="lp-c">' + ic + src + '</td><td class="tk-c">' + who + '</td>';
+  };
+  const tmCmtRow = (d) => {
+    if (!d.comment_full) return '<tr class="cm-r"><td colspan="6" class="cm-e muted">Комментария менеджера нет</td></tr>';
+    const flat = d.comment_full.replace(/\s+/g, ' ').trim();
+    const sum = d.summary || (flat.length > 100 ? flat.slice(0, 100).replace(/\s\S*$/, '') + '…' : flat);
+    return '<tr class="cm-r"><td colspan="6"><details class="cm"><summary><span class="cm-l">Суть комментария:</span> <span class="cm-s">' + esc(sum) + '</span> <span class="cm-more">показать полностью</span></summary><div class="cm-full"><div class="cm-k">' + esc(d.comment_kind || 'Комментарий') + (d.comment_by ? ' · ' + esc(d.comment_by) : '') + '</div>' + esc(d.comment_full) + '</div></details></td></tr>';
+  };
   const tmSS = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (e) { return null; } };
   const tmTag = () => S.data.tagmove.tags.find((t) => t.id === TM.tag) || S.data.tagmove.tags[0];
   const tmShort = (name) => ((S.data.tagmove.managers || []).find((m) => m.name === name) || {}).short || name || '—';
@@ -1414,11 +1426,10 @@
       }
       const saved = tmSS('dash-tm-sec-' + b.id), open = saved == null ? !lost : saved === '1';
       h += `<details class="card tm-sec" id="tm-s-${b.id}"${open ? ' open' : ''}><summary><span class="sw" style="background:${b.c}"></span>${esc(b.t)}<span class="n">${fmt(arr.length)}</span><span class="boss">${esc(b.boss)}</span><span class="chev"></span></summary>${extra}
-        <div class="tm-wrap"><table class="tm-l"><thead><tr><th>Компания</th><th>Менеджер</th><th class="c">Гр.</th><th class="c">Вак.</th><th>Этап AmoCRM</th><th>Прогресс по воронке</th>${lost ? '<th>Причина отказа</th>' : money ? '<th>Сумма</th>' : ''}</tr></thead><tbody>` +
-        arr.map((d) => `<tr><td><a href="${esc(url(d.id))}" target="_blank" rel="noopener noreferrer">${esc(String(d.name).replace(/^Автосделка:\s*/, ''))}</a></td>
-          <td><span class="tm-mg"><i style="background:${tmColor(d.mgr)}"></i>${esc(tmShort(d.mgr))}</span></td><td class="c">${d.group ?? '—'}</td><td class="c">${d.vac ?? '—'}</td>
-          <td><span class="tm-pill">${esc(String(d.stage).replace(/\s+/g, ' '))}</span></td><td>${tmProg(d, b.id)}</td>
-          ${lost ? `<td class="sm">${d.reason ? esc(d.reason) : '<span class="muted">не выгружена</span>'}</td>` : money ? `<td class="sm" style="white-space:nowrap">${d.amount != null ? fmtRub(d.amount) : '—'}${d.payMatch === 'name' ? ' <span class="muted" title="в таблице оплат другой id сделки">· по названию</span>' : ''}</td>` : ''}</tr>`).join('') +
+        <div class="tm-wrap"><table class="tm-l"><thead><tr><th>Компания</th><th>Менеджер</th><th>Прогресс по воронке</th>${lost ? '<th>Причина отказа</th><th>ЛПР</th><th>Собеседник</th>' : money ? '<th>Сумма</th>' : ''}</tr></thead><tbody>` +
+        arr.map((d) => `<tr><td><a href="${esc(url(d.id))}" target="_blank" rel="noopener noreferrer">${esc(String(d.name).replace(/^Автосделка:\s*/, '').replace(/\s+\d+$/, ''))}</a></td>
+          <td><span class="tm-mg"><i style="background:${tmColor(d.mgr)}"></i>${esc(tmShort(d.mgr))}</span></td><td>${tmProg(d, b.id)}</td>
+          ${lost ? `<td class="sm">${d.reason ? esc(d.reason) : '<span class="muted">не выгружена</span>'}</td>${tmLprCells(d)}` : money ? `<td class="sm" style="white-space:nowrap">${d.amount != null ? fmtRub(d.amount) : '—'}${d.payMatch === 'name' ? ' <span class="muted" title="в таблице оплат другой id сделки">· по названию</span>' : ''}</td>` : ''}</tr>${lost ? tmCmtRow(d) : ''}`).join('') +
         '</tbody></table></div></details>';
     });
     $('#tmSecs').innerHTML = h || '<div class="card muted">Нет сделок</div>';
