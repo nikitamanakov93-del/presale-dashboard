@@ -422,3 +422,14 @@ table.tm-l tr.cm-r + tr td{border-top:1px solid var(--line)}
 .cm-full{white-space:pre-wrap;font-size:12.5px;line-height:1.45;padding:8px 12px;margin-top:4px;border-left:3px solid var(--accent);background:var(--bg2);border-radius:0 8px 8px 0;max-height:320px;overflow:auto}
 .cm-k{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
 .cm-e{font-size:12px;padding:0 12px 8px!important}
+
+/* Декомпозиция согласий/оплат под «Динамикой по неделям» — свёрнута по умолчанию (10.12.2026) */
+.dyn-decomp{border:1px solid var(--line);border-radius:14px}
+.dyn-decomp>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:13px;font-weight:650;border-radius:14px}
+.dyn-decomp>summary::-webkit-details-marker{display:none}
+.dyn-decomp>summary:hover{background:var(--bg2)}
+.dyn-decomp>summary .chev{margin-left:auto;font-weight:500;font-size:12px;color:var(--muted);white-space:nowrap}
+.dyn-decomp>summary .chev::after{content:'свернуть ▴'} .dyn-decomp:not([open])>summary .chev::after{content:'развернуть ▾'}
+.dyn-decomp[open]>summary{border-bottom:1px solid var(--line);border-radius:14px 14px 0 0}
+.dyn-decomp .dyn-cap{margin:10px 14px 0}
+.dyn-decomp .dyn-table-wrap{margin:10px;border:0}
