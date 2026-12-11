@@ -912,12 +912,6 @@
       $('button', pill).onclick = () => { S.reason = null; renderReasonsSel(); renderDeals(); };
     }
     let rows = base.filter((d) => (S.tab === 'lost' ? d.type === 'lost' : d.type === 'won' && (S.tab === 'self') === isSelf(d)) && (!S.reason || d.category === S.reason));
-    const kindTag = (d) => {
-      if (d.type !== 'won') return '';
-      if (d.kind === 'unknown') return '<span class="rsub">тип не определён</span>';
-      if (d.kindNote && /^СПОРНО/.test(d.kindNote)) return '<span class="rsub warn">' + esc(d.kindNote.replace(/^СПОРНО:\s*/, 'спорно: ')) + '</span>';
-      return d.kind === 'self' && d.kindBasis ? '<span class="rsub">' + esc(d.kindBasis) + '</span>' : '';
-    };
     if (S.q) rows = rows.filter((d) => [d.company, d.fromStage, d.reason, d.category, d.manager].join(' ').toLowerCase().includes(S.q));
     const k = S.sortK, dir = S.sortDir;
     rows.sort((a, b) => String(a[k] || '').localeCompare(String(b[k] || ''), 'ru') * dir);
@@ -927,7 +921,7 @@
       const rc = d.category ? catColor(d.category) : '';
       const sub = d.reason && d.reason !== d.category ? `<span class="rsub">${esc(d.reason)}</span>` : '';
       return `<tr>
-        <td class="co"${d.kindBasis ? ' title="' + esc(d.kindBasis) + '"' : ''}>${esc(d.company)}${kindTag(d)}</td>
+        <td class="co">${esc(d.company)}</td>
         <td><span class="who"><i style="background:${mgrColor(d.manager)}"></i>${esc(short(d.manager))}</span></td>
         <td class="dt">${dShort(d.date)}</td>
         <td><span class="stage">${esc(d.fromStage)}</span></td>
