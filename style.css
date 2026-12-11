@@ -433,3 +433,9 @@ table.tm-l tr.cm-r + tr td{border-top:1px solid var(--line)}
 .dyn-decomp[open]>summary{border-bottom:1px solid var(--line);border-radius:14px 14px 0 0}
 .dyn-decomp .dyn-cap{margin:10px 14px 0}
 .dyn-decomp .dyn-table-wrap{margin:10px;border:0}
+
+/* самоходы (handoff split) */
+.f-extra{margin-top:2px;padding:9px 12px;border-radius:12px;background:var(--bg2);font-size:12.5px;color:var(--muted)}
+.f-extra b{color:var(--text)}
+.rsub.warn{color:#b45309}
+td.co .rsub{font-weight:500;max-width:420px;white-space:normal}

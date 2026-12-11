@@ -54,6 +54,7 @@
     emails:     { label: 'Письма', short: 'Письма', color: '#0ea5e9', icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>' },
     messengers: { label: 'Мессенджеры', short: 'Мессенджеры', color: '#10b981', icon: '<path d="M21 12a8 8 0 0 1-11.8 7L3 21l2-6A8 8 0 1 1 21 12z"/>' },
     meetings:   { label: 'Встречи', short: 'Встречи', color: '#f59e0b', icon: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>' },
+    selfs:      { label: 'Самоходы', short: 'Самоходы', color: '#84cc16', icon: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>' },
     lost:       { label: 'Отказы', short: 'Отказы', color: '#e11d48', lowerBetter: true, icon: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>' },
     taken:      { label: 'Взяты в работу', short: 'В работу', color: '#14b8a6', icon: '<path d="M12 5v14M5 12h14"/>' },
   };
@@ -203,7 +204,7 @@
     $('#dynSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.dyn = b.dataset.m; segOn('#dynSeg', b); renderDynamics(); };
     $('#dealTabs').onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      S.tab = b.dataset.t; if (S.tab === 'won') S.reason = null; renderReasonsSel(); renderDeals();
+      S.tab = b.dataset.t; if (S.tab !== 'lost') S.reason = null; renderReasonsSel(); renderDeals();
     };
     const payTabs = $('#payTabs');
     if (payTabs) payTabs.onclick = (e) => {
@@ -342,6 +343,7 @@
     const hint = {
       calls30: () => (isNum(cur.calls30) && isNum(cur.attempts) ? `${pct(cur.calls30, cur.attempts)}% от попыток` : ''),
       meetings: () => (isNum(cur.meetings) && isNum(cur.calls30) ? `${pct(cur.meetings, cur.calls30)}% от звонков >30 сек` : ''),
+      selfs: () => 'счёт без передачи на встречу в ОП',
       lost: () => '',
       taken: () => '',
       emails: () => '', messengers: () => '', attempts: () => '',
@@ -372,7 +374,7 @@
     const steps = [
       ['Попытки', 'все звонки', t.attempts],
       ['Звонки >30 сек', 'качественные', t.calls30],
-      ['Встречи', 'передан в продажи', t.meetings],
+      ['Встречи', 'передан на встречу', t.meetings],
     ];
     const max = Math.max(1, t.attempts);
     const conv = [pct(t.calls30, t.attempts), pct(t.meetings, t.calls30)];
@@ -380,6 +382,7 @@
       <div class="f-row"><div class="f-label">${l}<small>${s}</small></div>
         <div class="f-bar"><div class="f-fill" data-w="${Math.max(v ? 6 : 0, (v / max) * 100)}" style="opacity:${1 - i * 0.18}"></div><div class="f-num">${fmt(v)}</div></div></div>
       ${i < 2 ? `<div class="f-conv"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 5v14M6 13l6 6 6-6"/></svg>конверсия <b>${conv[i]}%</b></div>` : ''}`).join('');
+    if (isNum(t.selfs)) $('#funnel').insertAdjacentHTML('beforeend', '<div class="f-extra"><b>' + fmt(t.selfs) + '</b> ' + plural(t.selfs, 'самоход', 'самохода', 'самоходов') + ' — выставили счёт без встречи для ОП, в воронку не входят</div>');
     requestAnimationFrame(() => $$('#funnel .f-fill').forEach((f) => (f.style.width = f.dataset.w + '%')));
     // число на светлом фоне, если полоса короткая
     $$('#funnel .f-row').forEach((r) => {
@@ -896,17 +899,25 @@
   function renderDeals() {
     const name = mgrName(S.mgr);
     const base = S.data.deals.deals.filter((d) => d.week === S.week && (S.mgr === 'all' || d.manager === name));
-    $('#cntWon').textContent = base.filter((d) => d.type === 'won').length;
+    const isSelf = (d) => d.kind === 'self';
+    $('#cntWon').textContent = base.filter((d) => d.type === 'won' && !isSelf(d)).length;
+    $('#cntSelf').textContent = base.filter((d) => d.type === 'won' && isSelf(d)).length;
     $('#cntLost').textContent = base.filter((d) => d.type === 'lost').length;
     $$('#dealTabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === S.tab));
-    $('#dealsCard').classList.toggle('hide-reason', S.tab === 'won');
+    $('#dealsCard').classList.toggle('hide-reason', S.tab !== 'lost');
     const pill = $('#reasonFilter');
     pill.hidden = !S.reason;
     if (S.reason) {
       pill.innerHTML = `Причина: ${esc(S.reason)} <button type="button" aria-label="Сбросить фильтр">×</button>`;
       $('button', pill).onclick = () => { S.reason = null; renderReasonsSel(); renderDeals(); };
     }
-    let rows = base.filter((d) => d.type === S.tab && (!S.reason || d.category === S.reason));
+    let rows = base.filter((d) => (S.tab === 'lost' ? d.type === 'lost' : d.type === 'won' && (S.tab === 'self') === isSelf(d)) && (!S.reason || d.category === S.reason));
+    const kindTag = (d) => {
+      if (d.type !== 'won') return '';
+      if (d.kind === 'unknown') return '<span class="rsub">тип не определён</span>';
+      if (d.kindNote && /^СПОРНО/.test(d.kindNote)) return '<span class="rsub warn">' + esc(d.kindNote.replace(/^СПОРНО:\s*/, 'спорно: ')) + '</span>';
+      return d.kind === 'self' && d.kindBasis ? '<span class="rsub">' + esc(d.kindBasis) + '</span>' : '';
+    };
     if (S.q) rows = rows.filter((d) => [d.company, d.fromStage, d.reason, d.category, d.manager].join(' ').toLowerCase().includes(S.q));
     const k = S.sortK, dir = S.sortDir;
     rows.sort((a, b) => String(a[k] || '').localeCompare(String(b[k] || ''), 'ru') * dir);
@@ -916,7 +927,7 @@
       const rc = d.category ? catColor(d.category) : '';
       const sub = d.reason && d.reason !== d.category ? `<span class="rsub">${esc(d.reason)}</span>` : '';
       return `<tr>
-        <td class="co">${esc(d.company)}</td>
+        <td class="co"${d.kindBasis ? ' title="' + esc(d.kindBasis) + '"' : ''}>${esc(d.company)}${kindTag(d)}</td>
         <td><span class="who"><i style="background:${mgrColor(d.manager)}"></i>${esc(short(d.manager))}</span></td>
         <td class="dt">${dShort(d.date)}</td>
         <td><span class="stage">${esc(d.fromStage)}</span></td>
