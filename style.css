@@ -440,6 +440,6 @@ table.tm-l tr.cm-r + tr td{border-top:1px solid var(--line)}
 .rsub.warn{color:#b45309}
 td.co .rsub{font-weight:500;max-width:420px;white-space:normal}
 
-/* 11.12.2026: по просьбе Никиты скрыты блоки «Согласия и оплаты» и «Причины отказа» на вкладке «Активность за неделю».
+/* 11.12.2026: по просьбе Никиты скрыт блок «Причины отказа» на вкладке «Активность за неделю».
    Чтобы вернуть — удалить это правило. Код блоков не удалён. */
-#payBlock, #reasonsBlock{display:none !important}
+#reasonsBlock{display:none !important}
