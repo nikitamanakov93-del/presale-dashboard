@@ -446,3 +446,22 @@ td.co .rsub{font-weight:500;max-width:420px;white-space:normal}
 /* 11.12.2026: по просьбе Никиты скрыт блок «Причины отказа» на вкладке «Активность за неделю».
    Чтобы вернуть — удалить это правило. Код блоков не удалён. */
 #reasonsBlock{display:none !important}
+
+/* Переключатель «Активные / Архив» в таблице «Итоги по тегам» */
+.seg button:disabled{opacity:.45;cursor:default}
+.seg-cnt{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:700;background:color-mix(in srgb,var(--text) 8%,transparent);color:inherit;font-variant-numeric:tabular-nums}
+.seg button.on .seg-cnt{background:var(--accent-soft);color:var(--accent)}
+.tt tbody tr.arch-row{cursor:default}
+.tt tbody tr.arch-row:hover{background:color-mix(in srgb,var(--bg2) 60%,transparent)}
+.tt tbody tr.arch-row td{color:var(--muted)}
+.tt tbody tr.arch-row .tlabel{color:var(--text);opacity:.82}
+.tt tbody tr.arch-row .wd-n b{color:var(--muted);font-weight:650}
+.tt tbody tr.arch-row .pbar i{opacity:.55}
+.tt-restore{flex:none;display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:12px;font-weight:650;padding:4px 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--accent);cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
+.tt-restore:hover,.tt-restore:focus-visible{background:var(--accent-soft);border-color:var(--accent);outline:none}
+.tt-restore svg{width:13px;height:13px;display:block;flex:none}
+.tt tbody tr.tt-empty-row{cursor:default}
+.tt tbody tr.tt-empty-row:hover{background:transparent}
+.tt-empty{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:18px 8px;color:var(--muted);font-size:14px}
+.btn.ghost.sm{padding:6px 12px;font-size:12.5px;border-radius:9px}
+.tt tfoot td.tt-arch-note{font-weight:500;font-size:12.5px;color:var(--muted);padding-top:10px;padding-bottom:6px;white-space:normal}

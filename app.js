@@ -1163,7 +1163,8 @@
 
   /* ---------------- теги ---------------- */
   const TAG_COLORS = ['#4f46e5', '#0ea5e9', '#e11d48', '#f59e0b', '#10b981', '#a855f7', '#64748b', '#db2777', '#65a30d'];
-  const T = { tag: '', dist: 'tag', web: '', webDist: 'tag', tagVis: {}, webVis: {} };
+  const T = { tag: '', dist: 'tag', web: '', webDist: 'tag', tagVis: {}, webVis: {}, tagMode: 'active' };
+  const RESTORE_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
   const TAG_VIS_KEY = 'dash-tag-vis-v1';
   const WEB_VIS_KEY = 'dash-web-vis-v1';
   const EYE_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1232,8 +1233,15 @@
     $('#distSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; T.dist = b.dataset.d; segOn('#distSeg', b); renderDist(); };
     const webSeg = $('#webDistSeg');
     if (webSeg) webSeg.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; T.webDist = b.dataset.d; segOn('#webDistSeg', b); renderWebDist(); };
+    const tagModeSeg = $('#tagModeSeg');
+    if (tagModeSeg) tagModeSeg.onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b || b.disabled || !b.dataset.tm) return;
+      T.tagMode = b.dataset.tm;
+      renderTags(false);
+    };
     const showTags = $('#tagShowAll');
-    if (showTags) showTags.onclick = () => { showAll('tag'); renderTags(false); };
+    if (showTags) showTags.onclick = () => { showAll('tag'); T.tagMode = 'active'; renderTags(false); };
     const showWeb = $('#webShowAll');
     if (showWeb) showWeb.onclick = () => { showAll('web'); renderWebinars(); };
   }
@@ -1246,6 +1254,19 @@
     $('#tagSub').textContent = st.hidden
       ? `Воронка «Телемаркетинг» · ${fmt(nVis)} из ${fmt(nAll)} тегов · ${fmt(tot.total)} сделок · данные на ${asOf}`
       : `Воронка «Телемаркетинг» · ${fmt(nAll)} тегов · ${fmt(tot.total)} сделок · данные на ${asOf}`;
+    const nArch = st.hidden;
+    if (T.tagMode === 'archive' && nArch === 0) T.tagMode = 'active';
+    const cntAct = $('#tagCntActive'), cntArch = $('#tagCntArchive');
+    if (cntAct) cntAct.textContent = fmt(nVis);
+    if (cntArch) cntArch.textContent = fmt(nArch);
+    const modeSeg = $('#tagModeSeg');
+    if (modeSeg) {
+      const actBtn = modeSeg.querySelector('[data-tm="active"]');
+      const archBtn = modeSeg.querySelector('[data-tm="archive"]');
+      if (archBtn) archBtn.disabled = nArch === 0;
+      if (actBtn) { actBtn.classList.toggle('on', T.tagMode === 'active'); actBtn.setAttribute('aria-selected', T.tagMode === 'active' ? 'true' : 'false'); }
+      if (archBtn) { archBtn.classList.toggle('on', T.tagMode === 'archive'); archBtn.setAttribute('aria-selected', T.tagMode === 'archive' ? 'true' : 'false'); }
+    }
     const showAllBtn = $('#tagShowAll');
     if (showAllBtn) showAllBtn.hidden = !st.hidden;
     $('#footSrc').textContent = `Источник: ${td.source || 'AmoCRM'}.`;
@@ -1254,6 +1275,7 @@
     // таблица по тегам
     const ms = tMgrs();
     const tbl = $('#tagTable');
+    const colCount = 5 + ms.length;
     $('thead', tbl).innerHTML = `<tr><th>Тег</th><th class="num">Всего</th><th class="num">Группа 4+</th><th class="num">Отработано</th><th class="pc">% от группы 4+</th>${ms.map((m) => `<th class="mg" title="взято в работу из 4+ / распределено из 4+ · только сделки группы 4+"><span class="who"><i style="background:${tMgrColor(m.name)}"></i>${esc(m.short)}</span></th>`).join('')}</tr>`;
     const cells = (r) => `<td class="num">${fmt(r.total)}</td><td class="num">${fmt(r.g4)}</td><td class="num b">${fmt(r.worked)}</td>
       <td class="pc"><div class="pcell"><span class="pbar"><i data-w="${Math.min(100, r.pct)}" style="background:${r.pct >= 100 ? 'var(--good)' : r.pct >= 50 ? 'var(--accent)' : r.pct >= 20 ? '#f59e0b' : 'var(--bad)'}"></i></span><b>${fmtPct(r.pct)}</b></div></td>
@@ -1262,28 +1284,48 @@
         return g4 ? `<td class="mg wd" title="${esc(m.short)}: взято в работу ${w4} из ${g4} распределённых сделок группы 4+"><div class="wd-c"><span class="wd-n"><b>${fmt(w4)}</b>/${fmt(g4)}</span><span class="wd-p">${p}%</span></div><span class="pbar xs"><i data-w="${p}" style="background:${wdColor(p)}"></i></span></td>`
           : '<td class="mg wd zero"><div class="wd-c"><span class="wd-n">—</span></div></td>'; }).join('')}`;
     if (T.tag && !isOn(T.tagVis, T.tag)) T.tag = '';
-    const emptyCells = () => `<td class="num"></td><td class="num"></td><td class="num"></td><td class="pc"></td>${ms.map(() => '<td class="mg wd"></td>').join('')}`;
-    $('tbody', tbl).innerHTML = st.rows.map((r) => `<tr data-t="${r.tag.id}" tabindex="${r.on ? '0' : '-1'}" class="${r.on ? '' : 'dim'}${r.on && String(r.tag.id) === T.tag ? ' on' : ''}">
-      <td class="tname" title="${esc(r.tag.name)}"><span class="tname-in">${eyeBtn('tag', r.tag.id, r.on)}<span class="tdot" style="background:${tagColor(r.tag.id)}"></span><span class="tlabel">${esc(r.tag.name)}</span></span></td>${r.on ? cells(r) : emptyCells()}</tr>`).join('');
-    $('tfoot', tbl).innerHTML = `<tr><td class="tname"><span class="tname-in"><span>Итого${st.hidden ? ` <span class="muted sm">(${fmt(nVis)} из ${fmt(nAll)})</span>` : ''}</span></span></td>${cells(tot)}</tr>`;
-    requestAnimationFrame(() => $$('#tagTable .pbar i[data-w]').forEach((b) => (b.style.width = b.dataset.w + '%')));
-    $$('#tagTable tbody tr').forEach((tr) => {
-      const pick = (e) => {
-        if (e && e.target.closest && e.target.closest('.eye')) return;
-        if (tr.classList.contains('dim')) return;
-        T.tag = T.tag === tr.dataset.t ? '' : tr.dataset.t;
-        $$('#tagTable tbody tr').forEach((x) => x.classList.toggle('on', x.dataset.t === T.tag));
-      };
-      tr.onclick = pick;
-      tr.onkeydown = (e) => { if (e.target.closest && e.target.closest('.eye')) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e); } };
-    });
-    $$('#tagTable .eye').forEach((btn) => {
-      btn.onclick = (e) => {
-        e.preventDefault(); e.stopPropagation();
-        setVis('tag', btn.dataset.id, !isOn(T.tagVis, btn.dataset.id));
-        renderTags(false);
-      };
-    });
+
+    if (T.tagMode === 'archive') {
+      const archRows = st.rows.filter((r) => !r.on);
+      $('tbody', tbl).innerHTML = archRows.map((r) => `<tr data-t="${r.tag.id}" class="arch-row">
+        <td class="tname" title="${esc(r.tag.name)}"><span class="tname-in"><button type="button" class="tt-restore" data-id="${esc(String(r.tag.id))}" title="Вернуть выгрузку в активные" aria-label="Вернуть выгрузку в активные">${RESTORE_IC}<span>Вернуть</span></button><span class="tdot" style="background:${tagColor(r.tag.id)}"></span><span class="tlabel">${esc(r.tag.name)}</span></span></td>${cells(r)}</tr>`).join('');
+      $('tfoot', tbl).innerHTML = `<tr><td colspan="${colCount}" class="tt-arch-note">Скрытые выгрузки не участвуют в итогах и блоке «Распределение по менеджерам». Нажмите «Вернуть», чтобы вернуть выгрузку в активные.</td></tr>`;
+      requestAnimationFrame(() => $$('#tagTable .pbar i[data-w]').forEach((b) => (b.style.width = b.dataset.w + '%')));
+      $$('#tagTable .tt-restore').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          setVis('tag', btn.dataset.id, true);
+          renderTags(false);
+        };
+      });
+    } else if (st.vis.length === 0) {
+      $('tbody', tbl).innerHTML = `<tr class="tt-empty-row"><td colspan="${colCount}"><div class="tt-empty"><span>Все выгрузки сейчас в архиве (${fmt(nArch)})</span><button type="button" class="btn ghost sm" id="tagEmptyShowAll">Показать все</button></div></td></tr>`;
+      $('tfoot', tbl).innerHTML = '';
+      const emptyBtn = $('#tagEmptyShowAll');
+      if (emptyBtn) emptyBtn.onclick = () => { showAll('tag'); T.tagMode = 'active'; renderTags(false); };
+    } else {
+      $('tbody', tbl).innerHTML = st.vis.map((r) => `<tr data-t="${r.tag.id}" tabindex="0" class="${String(r.tag.id) === T.tag ? 'on' : ''}">
+        <td class="tname" title="${esc(r.tag.name)}"><span class="tname-in">${eyeBtn('tag', r.tag.id, true)}<span class="tdot" style="background:${tagColor(r.tag.id)}"></span><span class="tlabel">${esc(r.tag.name)}</span></span></td>${cells(r)}</tr>`).join('');
+      $('tfoot', tbl).innerHTML = `<tr><td class="tname"><span class="tname-in"><span>Итого${st.hidden ? ` <span class="muted sm">(${fmt(nVis)} из ${fmt(nAll)})</span>` : ''}</span></span></td>${cells(tot)}</tr>`;
+      requestAnimationFrame(() => $$('#tagTable .pbar i[data-w]').forEach((b) => (b.style.width = b.dataset.w + '%')));
+
+      $$('#tagTable tbody tr').forEach((tr) => {
+        const pick = (e) => {
+          if (e && e.target.closest && e.target.closest('.eye')) return;
+          T.tag = T.tag === tr.dataset.t ? '' : tr.dataset.t;
+          $$('#tagTable tbody tr').forEach((x) => x.classList.toggle('on', x.dataset.t === T.tag));
+        };
+        tr.onclick = pick;
+        tr.onkeydown = (e) => { if (e.target.closest && e.target.closest('.eye')) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e); } };
+      });
+      $$('#tagTable .eye').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.preventDefault(); e.stopPropagation();
+          setVis('tag', btn.dataset.id, false);
+          renderTags(false);
+        };
+      });
+    }
 
     renderDist();
     renderWebinars();

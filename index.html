@@ -233,10 +233,16 @@
         <section class="grid g-1">
           <article class="card">
             <header class="card-h">
-              <h2>Итоги по тегам</h2>
+              <div>
+                <h2>Итоги по тегам</h2>
+                <p class="muted sm sub">у менеджеров: взято в работу из 4+ / распределено из 4+ · только сделки группы 4+</p>
+              </div>
               <div class="card-h-r">
                 <button type="button" class="linkish" id="tagShowAll" hidden>показать все</button>
-                <span class="muted sm">у менеджеров: взято в работу из 4+ / распределено из 4+ · только сделки группы 4+</span>
+                <div class="seg" id="tagModeSeg" role="tablist" aria-label="Режим таблицы тегов">
+                  <button type="button" data-tm="active" class="on" role="tab" aria-selected="true">Активные <span class="seg-cnt" id="tagCntActive">0</span></button>
+                  <button type="button" data-tm="archive" role="tab" aria-selected="false">Архив <span class="seg-cnt" id="tagCntArchive">0</span></button>
+                </div>
               </div>
             </header>
             <div class="tt-wrap">
