@@ -60,7 +60,7 @@
   };
   const REASON_COLORS = ['#4f46e5', '#e11d48', '#f59e0b', '#0ea5e9', '#10b981', '#a855f7', '#94a3b8'];
 
-  const S = { view: 'activity', data: null, week: null, mgr: 'all', tab: 'won', payTab: 'week', reason: null, q: '', sortK: 'date', sortDir: -1, dyn: 'attempts', charts: {}, encrypted: false };
+  const S = { view: 'activity', data: null, week: null, mgr: 'all', tab: 'won', payTab: 'week', reason: null, q: '', sortK: 'date', sortDir: -1, dyn: 'attempts', consMode: 'week', charts: {}, encrypted: false };
 
   /* ---------------- crypto ---------------- */
   async function deriveKey(pw, salt, iter) {
@@ -202,6 +202,8 @@
     };
 
     $('#dynSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.dyn = b.dataset.m; segOn('#dynSeg', b); renderDynamics(); };
+    const consMode = $('#dynConsMode');
+    if (consMode) consMode.onclick = (e) => { const b = e.target.closest('button'); if (!b || !b.dataset.cm) return; S.consMode = b.dataset.cm; segOn('#dynConsMode', b); renderDynamics(); };
     $('#dealTabs').onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       S.tab = b.dataset.t; if (S.tab !== 'lost') S.reason = null; renderReasonsSel(); renderDeals();
@@ -593,6 +595,69 @@
     }
     return { rows, mgrs };
   }
+  function hasConsentWeeks() {
+    return allPayItems().some((it) => it.consentWeek || it.consentDate);
+  }
+  function uniqueConsentsAll(items) {
+    const map = new Map();
+    items.forEach((it) => {
+      if (!it.consentMonth) return;
+      const g = map.get(it.id) || {
+        id: it.id, hhid: it.hhid, company: it.company, amount: 0,
+        consentMonth: it.consentMonth, consentDate: it.consentDate || null,
+        consentWeek: it.consentWeek || null, consentMonthMismatch: !!it.consentMonthMismatch,
+        manager: it.manager, url: it.url,
+      };
+      g.amount += Number(it.amount) || 0;
+      if (!g.consentDate && it.consentDate) g.consentDate = it.consentDate;
+      if (!g.consentWeek && it.consentWeek) g.consentWeek = it.consentWeek;
+      map.set(it.id, g);
+    });
+    return [...map.values()];
+  }
+  function consentWeekRows() {
+    const consents = uniqueConsentsAll(allPayItems()).map((it) => ({
+      ...it,
+      _mon: it.consentWeek || (it.consentDate ? isoFromDate(mondayOf(it.consentDate)) : null),
+    })).filter((it) => it._mon);
+    const official = officialWeekByMonday();
+    const weeks = S.data.weeks.weeks || [];
+    let last = weeks.length ? mondayOf(weeks[weeks.length - 1].start) : mondayOf(isoFromDate(new Date()));
+    let first = last;
+    consents.forEach((it) => {
+      const m = mondayOf(it._mon);
+      if (m < first) first = m;
+      if (m > last) last = m;
+    });
+    const mgrs = payTeam();
+    const rows = [];
+    for (let mon = new Date(first.getTime()); mon <= last; mon = addDays(mon, 7)) {
+      const key = isoFromDate(mon);
+      const off = official.get(key);
+      const sun = addDays(mon, 6);
+      const weekItems = consents.filter((it) => it._mon === key);
+      const byMgr = {};
+      mgrs.forEach((m) => { byMgr[m.name] = { count: 0, amount: 0 }; });
+      weekItems.forEach((it) => {
+        const slot = byMgr[it.manager] || (byMgr[it.manager] = { count: 0, amount: 0 });
+        slot.count += 1;
+        slot.amount += Number(it.amount) || 0;
+      });
+      rows.push({
+        mon: key,
+        sun: isoFromDate(sun),
+        label: off ? off.week : weekLabelMonFri(mon),
+        short: `${String(mon.getDate()).padStart(2, '0')}.${String(mon.getMonth() + 1).padStart(2, '0')}`,
+        weekId: off ? off.week : null,
+        current: !!(off && off.week === S.week),
+        count: weekItems.length,
+        amount: weekItems.reduce((s, it) => s + (Number(it.amount) || 0), 0),
+        byMgr,
+        range: dDayRange(mon, sun),
+      });
+    }
+    return { rows, mgrs };
+  }
   function consentMonthRows() {
     const items = allPayItems();
     const mgrs = payTeam();
@@ -628,14 +693,14 @@
     if (!count && !amount) return '<span class="muted">—</span>';
     return `<b>${fmt(count)}</b><span class="sep">·</span><span class="rub">${fmtRub(amount)}</span>`;
   }
-  function renderDynMoneyTable(kind, rows, mgrs) {
+  function renderDynMoneyTable(kind, rows, mgrs, isWeekly) {
     const box = $('#dynExtra');
     if (!box) return;
-    const first = kind === 'pays' ? 'Неделя' : 'Месяц';
+    const first = isWeekly ? 'Неделя' : 'Месяц';
     const head = [`<th>${first}</th>`, '<th class="num">Всего</th>']
       .concat(mgrs.map((m) => `<th class="num">${esc(m.short || m.name)}</th>`)).join('');
     const body = rows.map((r, i) => {
-      const cls = [r.current ? 'cur' : '', r.weekId ? 'clickable' : '', (kind === 'consents' && r.id) ? 'clickable' : ''].filter(Boolean).join(' ');
+      const cls = [r.current ? 'cur' : '', r.weekId ? 'clickable' : '', (!isWeekly && kind === 'consents' && r.id) ? 'clickable' : ''].filter(Boolean).join(' ');
       const cells = [dynMoneyCell(r.count, r.amount)].concat(mgrs.map((m) => {
         const slot = r.byMgr[m.name] || { count: 0, amount: 0 };
         const dim = S.mgr !== 'all' && S.mgr !== m.id ? ' dim' : '';
@@ -654,7 +719,7 @@
     const totAmount = rows.reduce((s, r) => s + sumMgrs.reduce((a, m) => a + ((r.byMgr[m.name] || {}).amount || 0), 0), 0);
     const unit = kind === 'pays' ? plural(totCount, 'оплата', 'оплаты', 'оплат') : plural(totCount, 'согласие', 'согласия', 'согласий');
     const who = S.mgr === 'all' ? '' : ` · ${esc((sumMgrs[0] || {}).short || (sumMgrs[0] || {}).name || '')}`;
-    const sumTitle = kind === 'pays' ? 'Оплаты по неделям' : 'Согласия по месяцам';
+    const sumTitle = kind === 'pays' ? 'Оплаты по неделям' : (isWeekly ? 'Согласия по неделям' : 'Согласия по месяцам');
     const wasOpen = !!box.querySelector('details.dyn-decomp[open]');
     box.innerHTML = `<details class="dyn-decomp"${wasOpen ? ' open' : ''}><summary><span class="dyn-decomp-t">${sumTitle}${who} · итого ${fmt(totCount)} ${unit} · ${fmtRub(totAmount)}</span><span class="chev"></span></summary>${capHtml}<div class="dyn-table-wrap"><table class="dyn-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
     const wrap = $('.dyn-table-wrap', box);
@@ -662,18 +727,18 @@
     if (wrap && cur) wrap.scrollTop = Math.max(0, cur.offsetTop - (wrap.clientHeight - cur.offsetHeight - 8));
     else if (wrap) wrap.scrollTop = wrap.scrollHeight;
     $$('tr.clickable', box).forEach((tr) => {
-      tr.onclick = () => pickDynMoneyRow(kind, rows[Number(tr.dataset.i)]);
+      tr.onclick = () => pickDynMoneyRow(kind, rows[Number(tr.dataset.i)], isWeekly);
     });
   }
-  function pickDynMoneyRow(kind, row) {
+  function pickDynMoneyRow(kind, row, isWeekly) {
     if (!row) return;
-    if (kind === 'pays' && row.weekId && row.weekId !== S.week) {
+    if (isWeekly && row.weekId && row.weekId !== S.week) {
       S.week = row.weekId;
       S.reason = null;
       renderAll(true);
       return;
     }
-    if (kind === 'consents' && row.id) {
+    if (!isWeekly && kind === 'consents' && row.id) {
       const weeks = (S.data.weeks.weeks || []).filter((w) => w.start && w.start.slice(0, 7) === row.id);
       if (!weeks.length) return;
       const next = weeks[weeks.length - 1].week;
@@ -697,12 +762,24 @@
     const cap = $('#dynCap'), extra = $('#dynExtra');
     if (cap) cap.hidden = true;
     if (extra) { extra.hidden = true; extra.innerHTML = ''; }
+    const cm = $('#dynConsMode');
+    if (cm) cm.hidden = true;
     const box = $('#dynChart') && $('#dynChart').closest('.chart-box');
     if (box) box.classList.remove('dyn-months');
   }
   function renderDynMoney() {
     const kind = S.dyn;
-    const packed = kind === 'pays' ? payWeekRows() : consentMonthRows();
+    const canConsWeek = hasConsentWeeks();
+    const cmBar = $('#dynConsMode');
+    if (cmBar) {
+      cmBar.hidden = !(kind === 'consents' && canConsWeek);
+      if (!cmBar.hidden) {
+        const activeBtn = cmBar.querySelector(`[data-cm="${S.consMode}"]`);
+        if (activeBtn) segOn('#dynConsMode', activeBtn);
+      }
+    }
+    const isWeekly = kind === 'pays' || (kind === 'consents' && canConsWeek && S.consMode === 'week');
+    const packed = kind === 'pays' ? payWeekRows() : (isWeekly ? consentWeekRows() : consentMonthRows());
     const { rows, mgrs } = packed;
     const cap = $('#dynCap');
     const note = $('#dynNote');
@@ -711,9 +788,11 @@
       cap.hidden = false;
       cap.textContent = kind === 'pays'
         ? 'Оплаты — по дате поступления, понедельник–воскресенье. Недели без поступлений показаны нулём; в таблице — разбивка по менеджерам.'
-        : 'Согласия в источнике без точной даты — показываем по месяцу согласия, не раскладываем по неделям.';
+        : (isWeekly
+          ? 'Согласия — по дате согласия из AmoCRM, понедельник–воскресенье. Сделки без даты или с датой в другом месяце привязаны к неделе месяца из таблицы, чтобы суммы сходились.'
+          : 'Согласия по месяцу из таблицы «PRE SALE Оплаты» (итоги таблицы не меняются).');
     }
-    renderDynMoneyTable(kind, rows, mgrs);
+    renderDynMoneyTable(kind, rows, mgrs, isWeekly);
     const shown = S.mgr === 'all' ? mgrs : mgrs.filter((m) => m.id === S.mgr);
     const series = shown.length ? shown : mgrs;
     const colors = series.map((m) => mgrColor(m.name));
@@ -727,13 +806,13 @@
       borderWidth: rows.map((r) => (r.current ? 2 : 0)),
       borderSkipped: false,
       borderRadius: i === series.length - 1 ? { topLeft: 5, topRight: 5 } : 0,
-      maxBarThickness: kind === 'pays' ? 22 : 48,
+      maxBarThickness: isWeekly ? 22 : 48,
       stack: 'money',
     }));
     const totalsAmt = rows.map((r) => series.reduce((s, m) => s + ((r.byMgr[m.name] || {}).amount || 0), 0));
     const max = Math.max(0, ...totalsAmt);
     const box = $('#dynChart') && $('#dynChart').closest('.chart-box');
-    if (box) box.classList.toggle('dyn-months', kind === 'pays');
+    if (box) box.classList.toggle('dyn-months', isWeekly);
     upsert('dynChart', {
       type: 'bar',
       data: { labels, datasets },
@@ -741,10 +820,10 @@
         responsive: true, maintainAspectRatio: false,
         layout: { padding: { top: 28, bottom: 0 } },
         interaction: { mode: 'index', intersect: false },
-        onClick: (_e, els) => { if (els.length) pickDynMoneyRow(kind, rows[els[0].index]); },
+        onClick: (_e, els) => { if (els.length) pickDynMoneyRow(kind, rows[els[0].index], isWeekly); },
         onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
         plugins: {
-          monthGroupAxis: kind === 'pays'
+          monthGroupAxis: isWeekly
             ? { on: true, rowHeight: 28, groups: weekMonthGroups(rows) }
             : { on: false, groups: [] },
           legend: { display: series.length > 1, position: 'bottom', labels: { boxWidth: 10, usePointStyle: true, pointStyle: 'rectRounded', padding: 12 } },
@@ -753,7 +832,7 @@
               title: (items) => {
                 if (!items.length) return '';
                 const r = rows[items[0].dataIndex];
-                return kind === 'pays' ? `${r.label} · ${r.range}` : r.label;
+                return isWeekly ? `${r.label} · ${r.range}` : r.label;
               },
               label: (ctx) => {
                 const r = rows[ctx.dataIndex];
@@ -777,14 +856,14 @@
           pointLabel: {
             on: true,
             stackTotal: true,
-            fontSize: kind === 'pays' ? 10 : 12,
+            fontSize: isWeekly ? 10 : 12,
             offset: 8,
             format: (_sum, i) => {
               const amtOf = (row) => series.reduce((s, m) => s + ((row.byMgr[m.name] || {}).amount || 0), 0);
               const cntOf = (row) => series.reduce((s, m) => s + ((row.byMgr[m.name] || {}).count || 0), 0);
               const amount = amtOf(rows[i]);
               if (!amount) return '';
-              if (kind === 'pays') {
+              if (isWeekly) {
                 if (amount < 80000) return '';
                 for (let j = Math.max(0, i - 2); j < i; j++) {
                   const prev = amtOf(rows[j]);
@@ -956,7 +1035,8 @@
   function uniqueConsents(items, monthId) {
     const map = new Map();
     items.filter((it) => it.consentMonth === monthId).forEach((it) => {
-      const g = map.get(it.id) || { id: it.id, hhid: it.hhid, company: it.company, amount: 0, consentMonth: it.consentMonth, manager: it.manager, url: it.url, note: '', notes: [], selfSourced: false, statuses: new Set() };
+      const g = map.get(it.id) || { id: it.id, hhid: it.hhid, company: it.company, amount: 0, consentMonth: it.consentMonth, consentDate: it.consentDate || null, manager: it.manager, url: it.url, note: '', notes: [], selfSourced: false, statuses: new Set() };
+      if (!g.consentDate && it.consentDate) g.consentDate = it.consentDate;
       g.amount += Number(it.amount) || 0;
       g.selfSourced = g.selfSourced || !!it.selfSourced;
       if (it.note && !g.notes.includes(it.note)) g.notes.push(it.note);
@@ -1054,7 +1134,7 @@
 
     $('#payRows').innerHTML = rows.map((it) => {
       const stc = payStatusClass(it.status);
-      const dateTxt = it.payDate ? dDay(it.payDate) : (it.consentMonth ? monthNom(it.consentMonth) : '—');
+      const dateTxt = it.payDate ? dDay(it.payDate) : (it.consentDate ? dDay(it.consentDate) : (it.consentMonth ? monthNom(it.consentMonth) : '—'));
       const pills = [`<span class="pill ${stc}">${esc(payStatusLabel(it.status))}</span>`];
       if (it.selfSourced) pills.push('<span class="pill self">самоход</span>');
       const sub = it.note && !/^самоход$/i.test(it.note) ? `<span class="rsub">${esc(it.note)}</span>` : '';
@@ -1076,7 +1156,7 @@
     const note = $('#payNote');
     const bits = [];
     if (allDeals) bits.push(`Всего с июля: ${fmt(allDeals)} ${plural(allDeals, 'согласие', 'согласия', 'согласий')} на ${fmtRub(tot.consented || 0)}, оплачено ${fmtRub(tot.paid || 0)}, в счетах ${fmtRub(tot.invoiced || 0)}.`);
-    bits.push('Согласия в источнике без точной даты — считаем за месяц; оплаты — по дате поступления.');
+    bits.push('Даты согласий подтянуты из AmoCRM (при расхождении месяца сохраняется месяц таблицы); оплаты — по дате поступления.');
     bits.push('Фильтр группы 4+ здесь не применяется.');
     note.textContent = bits.join(' ');
   }

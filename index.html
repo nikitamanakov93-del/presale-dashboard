@@ -101,6 +101,12 @@
               <button type="button" data-m="consents" hidden>Согласия</button>
             </div>
           </header>
+          <div class="dyn-subbar" id="dynConsMode" hidden>
+            <div class="seg seg-sm" role="tablist" aria-label="Группировка согласий">
+              <button type="button" data-cm="week" class="on">По неделям</button>
+              <button type="button" data-cm="month">По месяцам</button>
+            </div>
+          </div>
           <div class="chart-box h260"><canvas id="dynChart" aria-label="Динамика по неделям"></canvas>
             <div id="dynNote" class="chart-note" hidden>Динамика появится со следующей недели</div>
           </div>
