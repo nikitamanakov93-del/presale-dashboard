@@ -595,6 +595,36 @@
     }
     return { rows, mgrs };
   }
+  function payMonthRows() {
+    const items = allPayItems().filter((it) => it.status === 'paid' && it.payDate);
+    const mgrs = payTeam();
+    const ids = new Set();
+    items.forEach((it) => { ids.add(it.payMonth || String(it.payDate).slice(0, 7)); });
+    ((payData() && payData().months) || []).forEach((m) => { if (m.id) ids.add(m.id); });
+    const mid = payMonthId();
+    const allRows = [...ids].filter(Boolean).sort().map((id) => {
+      const monthItems = items.filter((it) => (it.payMonth || String(it.payDate).slice(0, 7)) === id);
+      const byMgr = {};
+      mgrs.forEach((m) => { byMgr[m.name] = { count: 0, amount: 0 }; });
+      monthItems.forEach((it) => {
+        const slot = byMgr[it.manager] || (byMgr[it.manager] = { count: 0, amount: 0 });
+        slot.count += 1;
+        slot.amount += Number(it.amount) || 0;
+      });
+      return {
+        id,
+        label: monthNom(id),
+        short: monthNom(id).replace(/\s+\d+$/, ''),
+        current: id === mid,
+        count: monthItems.length,
+        amount: monthItems.reduce((s, it) => s + (Number(it.amount) || 0), 0),
+        byMgr,
+      };
+    });
+    const lastKeep = allRows.reduce((acc, r, i) => (r.count || r.amount || r.current || r.id === mid) ? i : acc, -1);
+    const rows = lastKeep >= 0 ? allRows.slice(0, lastKeep + 1) : allRows;
+    return { rows, mgrs };
+  }
   function hasConsentWeeks() {
     return allPayItems().some((it) => it.consentWeek || it.consentDate);
   }
@@ -700,7 +730,7 @@
     const head = [`<th>${first}</th>`, '<th class="num">Всего</th>']
       .concat(mgrs.map((m) => `<th class="num">${esc(m.short || m.name)}</th>`)).join('');
     const body = rows.map((r, i) => {
-      const cls = [r.current ? 'cur' : '', r.weekId ? 'clickable' : '', (!isWeekly && kind === 'consents' && r.id) ? 'clickable' : ''].filter(Boolean).join(' ');
+      const cls = [r.current ? 'cur' : '', r.weekId ? 'clickable' : '', (!isWeekly && (kind === 'consents' || kind === 'pays') && r.id) ? 'clickable' : ''].filter(Boolean).join(' ');
       const cells = [dynMoneyCell(r.count, r.amount)].concat(mgrs.map((m) => {
         const slot = r.byMgr[m.name] || { count: 0, amount: 0 };
         const dim = S.mgr !== 'all' && S.mgr !== m.id ? ' dim' : '';
@@ -719,7 +749,7 @@
     const totAmount = rows.reduce((s, r) => s + sumMgrs.reduce((a, m) => a + ((r.byMgr[m.name] || {}).amount || 0), 0), 0);
     const unit = kind === 'pays' ? plural(totCount, 'оплата', 'оплаты', 'оплат') : plural(totCount, 'согласие', 'согласия', 'согласий');
     const who = S.mgr === 'all' ? '' : ` · ${esc((sumMgrs[0] || {}).short || (sumMgrs[0] || {}).name || '')}`;
-    const sumTitle = kind === 'pays' ? 'Оплаты по неделям' : (isWeekly ? 'Согласия по неделям' : 'Согласия по месяцам');
+    const sumTitle = kind === 'pays' ? (isWeekly ? 'Оплаты по неделям' : 'Оплаты по месяцам') : (isWeekly ? 'Согласия по неделям' : 'Согласия по месяцам');
     const wasOpen = !!box.querySelector('details.dyn-decomp[open]');
     box.innerHTML = `<details class="dyn-decomp"${wasOpen ? ' open' : ''}><summary><span class="dyn-decomp-t">${sumTitle}${who} · итого ${fmt(totCount)} ${unit} · ${fmtRub(totAmount)}</span><span class="chev"></span></summary>${capHtml}<div class="dyn-table-wrap"><table class="dyn-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
     const wrap = $('.dyn-table-wrap', box);
@@ -738,7 +768,7 @@
       renderAll(true);
       return;
     }
-    if (!isWeekly && kind === 'consents' && row.id) {
+    if (!isWeekly && (kind === 'consents' || kind === 'pays') && row.id) {
       const weeks = (S.data.weeks.weeks || []).filter((w) => w.start && w.start.slice(0, 7) === row.id);
       if (!weeks.length) return;
       const next = weeks[weeks.length - 1].week;
@@ -762,24 +792,15 @@
     const cap = $('#dynCap'), extra = $('#dynExtra');
     if (cap) cap.hidden = true;
     if (extra) { extra.hidden = true; extra.innerHTML = ''; }
-    const cm = $('#dynConsMode');
-    if (cm) cm.hidden = true;
     const box = $('#dynChart') && $('#dynChart').closest('.chart-box');
     if (box) box.classList.remove('dyn-months');
   }
   function renderDynMoney() {
     const kind = S.dyn;
     const canConsWeek = hasConsentWeeks();
-    const cmBar = $('#dynConsMode');
-    if (cmBar) {
-      cmBar.hidden = !(kind === 'consents' && canConsWeek);
-      if (!cmBar.hidden) {
-        const activeBtn = cmBar.querySelector(`[data-cm="${S.consMode}"]`);
-        if (activeBtn) segOn('#dynConsMode', activeBtn);
-      }
-    }
-    const isWeekly = kind === 'pays' || (kind === 'consents' && canConsWeek && S.consMode === 'week');
-    const packed = kind === 'pays' ? payWeekRows() : (isWeekly ? consentWeekRows() : consentMonthRows());
+    syncDynModeBar();
+    const isWeekly = S.consMode !== 'month' && !(kind === 'consents' && !canConsWeek);
+    const packed = kind === 'pays' ? (isWeekly ? payWeekRows() : payMonthRows()) : (isWeekly ? consentWeekRows() : consentMonthRows());
     const { rows, mgrs } = packed;
     const cap = $('#dynCap');
     const note = $('#dynNote');
@@ -787,7 +808,9 @@
     if (cap) {
       cap.hidden = false;
       cap.textContent = kind === 'pays'
-        ? 'Оплаты — по дате поступления, понедельник–воскресенье. Недели без поступлений показаны нулём; в таблице — разбивка по менеджерам.'
+        ? (isWeekly
+          ? 'Оплаты — по дате поступления, понедельник–воскресенье. Недели без поступлений показаны нулём; в таблице — разбивка по менеджерам.'
+          : 'Оплаты — по календарному месяцу оплаты из таблицы «PRE SALE Оплаты» (итоги таблицы не меняются).')
         : (isWeekly
           ? 'Согласия — по дате согласия из AmoCRM, понедельник–воскресенье. Сделки без даты или с датой в другом месяце привязаны к неделе месяца из таблицы, чтобы суммы сходились.'
           : 'Согласия по месяцу из таблицы «PRE SALE Оплаты» (итоги таблицы не меняются).');
@@ -887,10 +910,242 @@
     });
   }
 
+  /* ---- динамика: общий режим «По неделям / По месяцам» и месяцы для попыток, >30 сек, встреч, самоходов ---- */
+  function syncDynModeBar() {
+    const cmBar = $('#dynConsMode');
+    if (!cmBar) return;
+    cmBar.hidden = false;
+    const activeBtn = cmBar.querySelector(`[data-cm="${S.consMode === 'month' ? 'month' : 'week'}"]`);
+    if (activeBtn) segOn('#dynConsMode', activeBtn);
+  }
+  const COUNT_UNITS = {
+    attempts: ['попытка', 'попытки', 'попыток'],
+    calls30: ['звонок', 'звонка', 'звонков'],
+    meetings: ['встреча', 'встречи', 'встреч'],
+    selfs: ['самоход', 'самохода', 'самоходов'],
+  };
+  const COUNT_TITLES = { attempts: 'Попытки', calls30: 'Звонки >30 сек', meetings: 'Встречи', selfs: 'Самоходы' };
+  function weekCrossesMonth(w) { return !!(w && w.start && w.end && w.start.slice(0, 7) !== w.end.slice(0, 7)); }
+  function majorityMonth(w) {
+    // месяц, на который приходится больше рабочих дней недели (при равенстве — месяц четверга)
+    const cnt = {};
+    let d = dateFromIso(w.start);
+    const end = dateFromIso(w.end);
+    while (d <= end) {
+      if (d.getDay() >= 1 && d.getDay() <= 5) { const id = isoFromDate(d).slice(0, 7); cnt[id] = (cnt[id] || 0) + 1; }
+      d = addDays(d, 1);
+    }
+    const ids = Object.keys(cnt).sort();
+    if (!ids.length) return (w.start || '').slice(0, 7);
+    const thu = isoFromDate(addDays(mondayOf(w.start), 3)).slice(0, 7);
+    ids.sort((a, b) => (cnt[b] - cnt[a]) || (a === thu ? -1 : b === thu ? 1 : a.localeCompare(b)));
+    return ids[0];
+  }
+  function countMonthRows(metric) {
+    const weeks = S.data.weeks.weeks || [];
+    const mgrs = managers();
+    const ids = new Set();
+    weeks.forEach((w) => { if (w.start) ids.add(w.start.slice(0, 7)); if (w.end) ids.add(w.end.slice(0, 7)); });
+    const byMonth = {};
+    const slot = (id) => {
+      if (!byMonth[id]) {
+        byMonth[id] = {};
+        mgrs.forEach((m) => { byMonth[id][m.name] = 0; });
+      }
+      return byMonth[id];
+    };
+    const notes = [];
+    if (metric === 'meetings' || metric === 'selfs') {
+      const deals = ((S.data.deals && S.data.deals.deals) || []).filter((d) => d.type === 'won' && d.date);
+      deals.forEach((d) => {
+        const isSelf = d.kind === 'self';
+        if (metric === 'selfs' ? !isSelf : isSelf) return; // встречи = всё, кроме самоходов (включая неопределённые)
+        const id = String(d.date).slice(0, 7);
+        ids.add(id);
+        const b = slot(id);
+        b[d.manager] = (b[d.manager] || 0) + 1;
+      });
+    } else {
+      weeks.forEach((w) => {
+        const days = Array.isArray(w.days) ? w.days : null;
+        let daysOk = false;
+        if (weekCrossesMonth(w) && days && days.length) {
+          daysOk = (w.rows || []).every((r) => ['attempts', 'calls30'].every((k) => {
+            if (!isNum(r[k])) return true;
+            return days.filter((x) => x.manager === r.manager).reduce((s, x) => s + (Number(x[k]) || 0), 0) === Number(r[k]);
+          }));
+        }
+        if (weekCrossesMonth(w) && daysOk) {
+          days.forEach((x) => {
+            const id = String(x.date || '').slice(0, 7);
+            if (!id) return;
+            ids.add(id);
+            const b = slot(id);
+            b[x.manager] = (b[x.manager] || 0) + (Number(x[metric]) || 0);
+          });
+          const parts = {};
+          days.forEach((x) => { const id = String(x.date).slice(0, 7); parts[id] = (parts[id] || 0) + (Number(x[metric]) || 0); });
+          notes.push(`неделя ${w.week} разнесена по дням: ` + Object.keys(parts).sort().map((id) => `${monthNom(id).replace(/\s+\d+$/, '').toLowerCase()} — ${fmt(parts[id])}`).join(', '));
+        } else {
+          const id = weekCrossesMonth(w) ? majorityMonth(w) : (w.start || '').slice(0, 7);
+          if (!id) return;
+          if (weekCrossesMonth(w)) notes.push(`неделя ${w.week} целиком отнесена к месяцу «${monthNom(id).replace(/\s+\d+$/, '').toLowerCase()}» (по большинству рабочих дней)`);
+          const b = slot(id);
+          (w.rows || []).forEach((r) => { b[r.manager] = (b[r.manager] || 0) + (isNum(r[metric]) ? Number(r[metric]) : 0); });
+        }
+      });
+    }
+    const mid = payMonthId();
+    const sorted = [...ids].filter(Boolean).sort();
+    const allRows = sorted.map((id) => {
+      const b = slot(id);
+      const byMgr = {};
+      Object.keys(b).forEach((n) => { byMgr[n] = { count: b[n] || 0 }; });
+      const inMonth = weeks.filter((w) => w.start && w.start.slice(0, 7) === id);
+      return {
+        id,
+        label: monthNom(id),
+        short: monthNom(id).replace(/\s+\d+$/, ''),
+        current: id === mid,
+        weekId: inMonth.length ? inMonth[inMonth.length - 1].week : null,
+        count: mgrs.reduce((s, m) => s + (b[m.name] || 0), 0),
+        byMgr,
+      };
+    });
+    const lastKeep = allRows.reduce((acc, r, i) => (r.count || r.current) ? i : acc, -1);
+    const rows = lastKeep >= 0 ? allRows.slice(0, lastKeep + 1) : allRows;
+    return { rows, mgrs, notes };
+  }
+  function renderDynCountTable(metric, rows, mgrs, notes) {
+    const box = $('#dynExtra');
+    if (!box) return;
+    const head = ['<th>Месяц</th>', '<th class="num">Всего</th>']
+      .concat(mgrs.map((m) => `<th class="num">${esc(m.short || m.name)}</th>`)).join('');
+    const cell = (v) => (v ? `<b>${fmt(v)}</b>` : '<span class="muted">—</span>');
+    const body = rows.map((r, i) => {
+      const cls = [r.current ? 'cur' : '', r.weekId ? 'clickable' : ''].filter(Boolean).join(' ');
+      const cells = mgrs.map((m) => {
+        const v = (r.byMgr[m.name] || {}).count || 0;
+        const dim = S.mgr !== 'all' && S.mgr !== m.id ? ' dim' : '';
+        return `<td class="num${dim}">${cell(v)}</td>`;
+      }).join('');
+      const tot = S.mgr === 'all' ? r.count : ((r.byMgr[mgrName(S.mgr)] || {}).count || 0);
+      return `<tr class="${cls}" data-i="${i}"><td>${esc(r.label)}</td><td class="num">${cell(tot)}</td>${cells}</tr>`;
+    }).join('');
+    const shownMgrs = S.mgr === 'all' ? mgrs : mgrs.filter((m) => m.id === S.mgr);
+    const sumMgrs = shownMgrs.length ? shownMgrs : mgrs;
+    const totCount = rows.reduce((s, r) => s + sumMgrs.reduce((a, m) => a + ((r.byMgr[m.name] || {}).count || 0), 0), 0);
+    const unit = plural(totCount, ...COUNT_UNITS[metric]);
+    const who = S.mgr === 'all' ? '' : ` · ${esc((sumMgrs[0] || {}).short || (sumMgrs[0] || {}).name || '')}`;
+    const cap = $('#dynCap');
+    let capText = '';
+    if (metric === 'meetings' || metric === 'selfs') capText = `${COUNT_TITLES[metric]} — по календарному месяцу даты передачи в продажи.`;
+    else capText = `${COUNT_TITLES[metric]} — по календарным месяцам` + (notes.length ? `; ${notes.join('; ')}.` : '.');
+    if (cap) { cap.hidden = true; cap.textContent = ''; }
+    const wasOpen = !!box.querySelector('details.dyn-decomp[open]');
+    box.hidden = false;
+    box.innerHTML = `<details class="dyn-decomp"${wasOpen ? ' open' : ''}><summary><span class="dyn-decomp-t">${esc(COUNT_TITLES[metric])} по месяцам${who} · итого ${fmt(totCount)} ${unit}</span><span class="chev"></span></summary><p class="muted sm note dyn-cap">${esc(capText)}</p><div class="dyn-table-wrap"><table class="dyn-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></details>`;
+    const wrap = $('.dyn-table-wrap', box);
+    const cur = $('tr.cur', box);
+    if (wrap && cur) wrap.scrollTop = Math.max(0, cur.offsetTop - (wrap.clientHeight - cur.offsetHeight - 8));
+    else if (wrap) wrap.scrollTop = wrap.scrollHeight;
+    $$('tr.clickable', box).forEach((tr) => {
+      tr.onclick = () => pickCountMonthRow(rows[Number(tr.dataset.i)]);
+    });
+  }
+  function pickCountMonthRow(row) {
+    if (!row || !row.id) return;
+    const weeks = (S.data.weeks.weeks || []).filter((w) => w.start && w.start.slice(0, 7) === row.id);
+    if (!weeks.length) return;
+    const next = weeks[weeks.length - 1].week;
+    if (next !== S.week) { S.week = next; S.reason = null; renderAll(true); }
+  }
+  function renderDynCountMonth() {
+    const metric = S.dyn;
+    hideDynMoney();
+    syncDynModeBar();
+    const { rows, mgrs, notes } = countMonthRows(metric);
+    const note = $('#dynNote');
+    if (note) note.hidden = true;
+    renderDynCountTable(metric, rows, mgrs, notes);
+    const shown = S.mgr === 'all' ? mgrs : mgrs.filter((m) => m.id === S.mgr);
+    const series = shown.length ? shown : mgrs;
+    const labels = rows.map((r) => r.short);
+    let datasets;
+    if (series.length > 1) {
+      datasets = series.map((m, i) => {
+        const color = mgrColor(m.name);
+        return {
+          label: m.short || m.name,
+          data: rows.map((r) => (r.byMgr[m.name] || {}).count || 0),
+          backgroundColor: rows.map((r) => alpha(color, r.current ? 0.95 : 0.72)),
+          hoverBackgroundColor: color, borderColor: color,
+          borderWidth: rows.map((r) => (r.current ? 2 : 0)),
+          borderSkipped: false,
+          borderRadius: i === series.length - 1 ? { topLeft: 5, topRight: 5 } : 0,
+          maxBarThickness: 48, stack: 'cnt',
+        };
+      });
+    } else {
+      const color = METRICS[metric].color;
+      datasets = [{
+        label: series[0].short || series[0].name,
+        data: rows.map((r) => (r.byMgr[series[0].name] || {}).count || 0),
+        backgroundColor: rows.map((r) => alpha(color, r.current ? 0.95 : 0.72)),
+        hoverBackgroundColor: color, borderColor: color,
+        borderWidth: rows.map((r) => (r.current ? 2 : 0)),
+        borderSkipped: false, borderRadius: { topLeft: 5, topRight: 5 },
+        maxBarThickness: 48, stack: 'cnt',
+      }];
+    }
+    const totalsCnt = rows.map((r) => series.reduce((s, m) => s + ((r.byMgr[m.name] || {}).count || 0), 0));
+    const max = Math.max(0, ...totalsCnt);
+    upsert('dynChart', {
+      type: 'bar',
+      data: { labels, datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        layout: { padding: { top: 28, bottom: 0 } },
+        interaction: { mode: 'index', intersect: false },
+        onClick: (_e, els) => { if (els.length) pickCountMonthRow(rows[els[0].index]); },
+        onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
+        plugins: {
+          monthGroupAxis: { on: false, groups: [] },
+          legend: { display: series.length > 1, position: 'bottom', labels: { boxWidth: 10, usePointStyle: true, pointStyle: 'rectRounded', padding: 12 } },
+          tooltip: {
+            callbacks: {
+              title: (items) => (items.length ? rows[items[0].dataIndex].label : ''),
+              label: (ctx) => {
+                const r = rows[ctx.dataIndex];
+                const m = series[ctx.datasetIndex];
+                const v = (r.byMgr[m.name] || {}).count || 0;
+                return `${m.short || m.name}: ${v ? fmt(v) : 'нет'}`;
+              },
+              footer: (items) => {
+                if (!items.length || series.length < 2) return '';
+                const r = rows[items[0].dataIndex];
+                const v = series.reduce((s, m) => s + ((r.byMgr[m.name] || {}).count || 0), 0);
+                return `Всего: ${fmt(v)} ${plural(v, ...COUNT_UNITS[metric])}`;
+              },
+            },
+          },
+          pointLabel: { on: true, stackTotal: true, fontSize: 12, offset: 8, format: (sum) => (sum ? fmt(sum) : '') },
+        },
+        scales: {
+          x: { stacked: true, grid: { display: false }, ticks: { maxRotation: 0, minRotation: 0, autoSkip: false, font: { size: 11 }, padding: 6 } },
+          y: { stacked: true, beginAtZero: true, suggestedMax: (max || 1) * 1.28, grid: { color: cssVar('--line') }, ticks: { precision: 0, maxTicksLimit: 6 } },
+        },
+      },
+      plugins: [pointLabel, monthGroupAxis],
+    });
+  }
+
   function renderDynamics() {
     syncDynPayButtons();
     if (S.dyn === 'pays' || S.dyn === 'consents') { renderDynMoney(); return; }
+    if (S.consMode === 'month') { renderDynCountMonth(); return; }
     hideDynMoney();
+    syncDynModeBar();
     const weeks = S.data.weeks.weeks;
     const labels = weeks.map((w) => w.week);
     const vals = weeks.map((w) => totals(w)[S.dyn]);
