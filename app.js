@@ -5,7 +5,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const FILES = ['weeks', 'reasons', 'deals'];
-  const OPT_FILES = ['tags', 'payments', 'tagmove']; // необязательные: нет файла — блок/вкладка скрываются
+  const OPT_FILES = ['tags', 'payments', 'tagmove', 'channels']; // необязательные: нет файла — блок/вкладка скрываются
   const SKEY = 'dash-key-v1';
   const te = new TextEncoder();
   const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -153,6 +153,8 @@
     if (data.tags && h.get('v') === 'tags') S.view = 'tags';
     $('#viewTagmoveBtn').hidden = !data.tagmove;
     if (data.tagmove && h.get('v') === 'tagmove') S.view = 'tagmove';
+    $('#viewChannelsBtn').hidden = !data.channels;
+    if (data.channels && h.get('v') === 'channels') S.view = 'channels';
     $('#app').hidden = false;
     $('#logoutBtn').hidden = !S.encrypted;
     initControls();
@@ -236,18 +238,20 @@
 
   /* ---------------- views ---------------- */
   function applyView(animate) {
-    const tags = S.view === 'tags', tm = S.view === 'tagmove';
-    $('#viewActivity').hidden = tags || tm;
+    const tags = S.view === 'tags', tm = S.view === 'tagmove', ch = S.view === 'channels';
+    $('#viewActivity').hidden = tags || tm || ch;
     $('#viewTags').hidden = !tags;
     $('#viewTagmove').hidden = !tm;
-    $('#weekSel').closest('.select').hidden = tags || tm;
+    $('#viewChannels').hidden = !ch;
+    $('#weekSel').closest('.select').hidden = tags || tm || ch;
     $$('#views button').forEach((b) => { const on = b.dataset.v === S.view; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-    document.title = tm ? 'Пресейл DreamJob — движение по тегам' : tags ? 'Пресейл DreamJob — теги' : 'Пресейл DreamJob — активность';
+    document.title = ch ? 'Пресейл DreamJob — эффективность каналов' : tm ? 'Пресейл DreamJob — движение по тегам' : tags ? 'Пресейл DreamJob — теги' : 'Пресейл DreamJob — активность';
     destroyCharts(); // графики скрытой вкладки имеют нулевой размер — пересоздаём на видимой
     renderCurrent(animate);
   }
   function renderCurrent(animate) {
-    if (S.view === 'tagmove') { saveHash(); renderTagmove(); }
+    if (S.view === 'channels') { saveHash(); renderChannels(); }
+    else if (S.view === 'tagmove') { saveHash(); renderTagmove(); }
     else if (S.view === 'tags') { saveHash(); if (window.Chart) setChartDefaults(); renderTags(animate); }
     else renderAll(animate);
   }
@@ -1835,6 +1839,138 @@
     document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light');
     if (S.data) { destroyCharts(); renderCurrent(false); }
   });
+
+  /* ---------------- Эффективность каналов ---------------- */
+  const CH = { type: 'all', q: '', cmp: 'pay', open: new Set(), wired: false };
+  const CH_COLORS = ['#4f46e5', '#0ea5a4', '#f59e0b', '#e11d48', '#7c3aed', '#0284c7', '#65a30d', '#db2777', '#ea580c', '#0891b2', '#64748b'];
+  const chND = '<span class="ch-nd">нет данных</span>';
+  const chNum = (v) => (v == null ? chND : fmt(v));
+  const chRub = (v) => (v == null ? chND : fmtRub(v));
+  const chPct = (a, b) => (a == null || !b ? null : a / b);
+  const chPctTxt = (x, d = 1) => (x == null ? chND : (x * 100).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }) + '%');
+  const chColor = (t) => CH_COLORS[Math.max(0, S.data.channels.types.findIndex((x) => x.type === t)) % CH_COLORS.length];
+
+  function initChannels() {
+    if (CH.wired) return;
+    CH.wired = true;
+    $('#chTypes').onclick = (e) => { const b = e.target.closest('.chip'); if (!b) return; CH.type = b.dataset.t; renderChannels(); };
+    $('#chQ').oninput = (e) => { CH.q = e.target.value.trim().toLowerCase(); renderChTable(); };
+    $('#chCmpSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; CH.cmp = b.dataset.k; segOn('#chCmpSeg', b); renderChCmp(); };
+    $('#chTable').onclick = (e) => {
+      const tr = e.target.closest('tr.ch-row'); if (!tr) return;
+      const id = tr.dataset.i;
+      if (CH.open.has(id)) CH.open.delete(id); else CH.open.add(id);
+      renderChTable();
+    };
+    $('#chTable').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr.ch-row')) { e.preventDefault(); e.target.click(); } };
+  }
+
+  function renderChannels() {
+    const D = S.data.channels;
+    initChannels();
+    $('#chAsOf').textContent = 'Данные на ' + D.asOf;
+    const U = D.unique;
+    const kpi = (t, v, foot, c) => `<div class="kpi ch-kpi" style="--kc:${c}"><div class="kpi-top">${t}</div><div class="kpi-val${v == null ? ' na' : ''}">${v == null ? 'нет данных' : v}</div><div class="kpi-foot">${foot}</div></div>`;
+    $('#chKpis').innerHTML =
+      kpi('Лиды', fmt(U.leads), `по базам ${fmt(D.rowSum.leads)}, часть сделок в двух базах`, 'var(--accent)') +
+      kpi('Пообщались', fmt(U.talkedByBases), 'сумма по базам', 'var(--m2)') +
+      kpi('Встречи', fmt(U.meetingsByBases), 'сумма по базам', 'var(--m3)') +
+      kpi('Оплаты', fmt(U.paid), `по базам ${fmt(D.rowSum.paid)}`, 'var(--good)') +
+      kpi('Сумма оплат', fmtRub(U.sum), `по базам ${fmtRub(D.rowSum.sum)}`, 'var(--accent2)');
+    renderChFunnel();
+    renderChCmp();
+    const cnt = (t) => D.bases.filter((b) => t === 'all' || b.type === t).length;
+    $('#chTypes').innerHTML = [`<button type="button" class="chip${CH.type === 'all' ? ' on' : ''}" data-t="all">Все <b>${cnt('all')}</b></button>`]
+      .concat(D.types.map((t) => `<button type="button" class="chip${CH.type === t.type ? ' on' : ''}" data-t="${esc(t.type)}"><span class="dot" style="background:${chColor(t.type)}"></span>${esc(t.type)} <b>${cnt(t.type)}</b></button>`)).join('');
+    renderChTable();
+  }
+
+  function renderChFunnel() {
+    const D = S.data.channels;
+    const steps = [['leads', 'Лиды'], ['g4', 'Группа 4+'], ['talked', 'Пообщались'], ['meetings', 'Встречи'], ['paid', 'Оплаты']];
+    const rows = D.types.slice().sort((a, b) => b.leads - a.leads);
+    let h = '<div class="ch-fh"><div></div>' + steps.map((s, i) => `<div class="ch-fs">${s[1]}${i < steps.length - 1 ? '<span class="ch-arr">→</span>' : ''}</div>`).join('') + '<div class="ch-fs ch-fsum">Сумма оплат</div></div>';
+    for (const t of rows) {
+      h += `<div class="ch-fr"><div class="ch-fn"><i style="background:${chColor(t.type)}"></i><span>${esc(t.type)}</span></div>`;
+      steps.forEach(([k], i) => {
+        const v = t[k];
+        const w = t.leads ? Math.max(v ? 3 : 0, (v / t.leads) * 100) : 0;
+        const share = i === 0 ? `${t.bases} ${t.bases === 1 ? 'база' : t.bases < 5 ? 'базы' : 'баз'}` : chPctTxt(chPct(v, t.leads));
+        h += `<div class="ch-fc" data-l="${steps[i][1]}"><div class="ch-fv">${fmt(v)}</div><div class="ch-fb"><i style="width:${w.toFixed(1)}%;background:${chColor(t.type)};opacity:${(1 - i * 0.13).toFixed(2)}"></i></div><div class="ch-fp">${i === 0 ? share : share + ' от лидов'}</div></div>`;
+      });
+      h += `<div class="ch-fc ch-fsum" data-l="Сумма оплат"><div class="ch-fv">${fmtRub(t.sum)}</div><div class="ch-fp">${t.paid ? fmt(t.paid) + ' ' + (t.paid === 1 ? 'оплата' : t.paid < 5 ? 'оплаты' : 'оплат') : 'оплат нет'}</div></div></div>`;
+    }
+    h += '<div class="muted sm ch-fnote">Доли считаются от числа лидов канала.</div>';
+    $('#chFunnel').innerHTML = h;
+  }
+
+  const CH_METRICS = {
+    pay: { t: 'Конверсия в оплату', f: (t) => chPct(t.paid, t.leads), txt: (t) => chPctTxt(chPct(t.paid, t.leads), 2), sub: (t) => `${fmt(t.paid)} из ${fmt(t.leads)}` },
+    rev: { t: 'Выручка на лид', f: (t) => (t.leads ? t.sum / t.leads : null), txt: (t) => (t.leads ? fmtRub(Math.round(t.sum / t.leads)) : chND), sub: (t) => fmtRub(t.sum) },
+    meet: { t: 'Конверсия во встречу', f: (t) => chPct(t.meetings, t.leads), txt: (t) => chPctTxt(chPct(t.meetings, t.leads), 2), sub: (t) => `${fmt(t.meetings)} из ${fmt(t.leads)}` },
+    talk: { t: 'Доля, с кем пообщались', f: (t) => chPct(t.talked, t.leads), txt: (t) => chPctTxt(chPct(t.talked, t.leads), 1), sub: (t) => `${fmt(t.talked)} из ${fmt(t.leads)}` },
+  };
+
+  function renderChCmp() {
+    const D = S.data.channels;
+    const m = CH_METRICS[CH.cmp];
+    const rows = D.types.map((t) => ({ t, v: m.f(t) })).sort((a, b) => (b.v || 0) - (a.v || 0));
+    const max = Math.max(...rows.map((r) => r.v || 0), 0);
+    const best = rows[0];
+    const zeros = rows.filter((r) => !r.v);
+    const worstNonZero = rows.filter((r) => r.v).slice(-1)[0];
+    const lead = (cls, label, r) => `<div class="ch-lb ${cls}"><div class="ch-lb-l">${label}</div><div class="ch-lb-n"><i style="background:${chColor(r.t.type)}"></i>${esc(r.t.type)}</div><div class="ch-lb-v">${m.txt(r.t)} <span>${m.sub(r.t)}</span></div></div>`;
+    let L = lead('best', 'Лидер', best);
+    if (worstNonZero && worstNonZero !== best) L += lead('low', 'Слабее всех среди каналов с оплатами', worstNonZero);
+    if (zeros.length) L += `<div class="ch-lb out"><div class="ch-lb-l">Аутсайдеры: ${CH.cmp === 'rev' ? 'выручки нет' : CH.cmp === 'pay' ? 'оплат нет' : 'ноль'}</div><div class="ch-lb-n">${zeros.map((r) => `<span class="ch-zp"><i style="background:${chColor(r.t.type)}"></i>${esc(r.t.type)}</span>`).join('')}</div></div>`;
+    if (CH.cmp !== 'pay' && CH.cmp !== 'rev') L = lead('best', 'Лидер', best) + (rows[rows.length - 1] !== best ? lead('out', 'Аутсайдер', rows[rows.length - 1]) : '');
+    $('#chLead').innerHTML = L;
+    $('#chCmp').innerHTML = rows.map((r, i) => {
+      const w = max ? ((r.v || 0) / max) * 100 : 0;
+      const tag = r === best ? '<span class="ch-tag best">лидер</span>' : (!r.v && (CH.cmp === 'pay' || CH.cmp === 'rev') ? '<span class="ch-tag out">аутсайдер</span>' : '');
+      return `<div class="ch-cr"><div class="ch-cn"><span class="ch-rank">${i + 1}</span><i style="background:${chColor(r.t.type)}"></i><span class="ch-cname">${esc(r.t.type)}</span>${tag}</div><div class="ch-cb"><i style="width:${Math.max(w, r.v ? 1.5 : 0).toFixed(1)}%;background:${chColor(r.t.type)}"></i></div><div class="ch-cv"><b>${m.txt(r.t)}</b><span>${m.sub(r.t)}</span></div></div>`;
+    }).join('');
+  }
+
+  function chDetail(b) {
+    const block = (title, body) => `<div class="ch-db"><div class="ch-dt">${title}</div><div class="ch-dd">${body}</div></div>`;
+    const na = '<span class="ch-nd">нет данных</span>';
+    let h = '<div class="ch-detail">';
+    h += block('Что за база', b.desc ? esc(b.desc) : na);
+    h += block('Как найти в CRM', b.crm ? esc(b.crm) : na);
+    h += block('Откуда взяли', b.source ? esc(b.source) : na);
+    h += block('Дата запуска', b.launch ? esc(b.launch) : na);
+    let rs;
+    if (b.reasons && b.reasons.length) rs = '<div class="tm-reasons ch-reasons">' + b.reasons.map((r) => `<span class="tm-pill">${esc(r.r)}${r.n != null ? ' · <b>' + fmt(r.n) + '</b>' : ''}</span>`).join('') + '</div>';
+    else rs = b.closed === 0 ? '<span class="muted">закрытых сделок нет</span>' : na;
+    h += block(`Причины закрытия${b.closed != null ? ' · закрыто ' + fmt(b.closed) : ''}`, rs);
+    if (b.origin) {
+      h += `<div class="ch-db ch-origin"><div class="ch-dt">Откуда пришли эти сделки · ${fmt(b.originTotal)}</div><div class="ch-dd"><ul>` +
+        b.origin.map((o) => `<li><span>${esc(o[0])}</span><b>${fmt(o[1])}</b>${o[2] ? '<em>' + esc(o[2]) + '</em>' : ''}</li>`).join('') + '</ul></div></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function renderChTable() {
+    const D = S.data.channels;
+    const list = D.bases.map((b, i) => ({ b, i })).filter(({ b }) => (CH.type === 'all' || b.type === CH.type) && (!CH.q || (b.name + ' ' + b.type).toLowerCase().includes(CH.q)));
+    $('#chCount').textContent = `· ${list.length}`;
+    let h = '<table class="ch-t"><thead><tr><th>База или канал</th><th class="n">Лиды</th><th class="n">Группа 4+</th><th class="n">Пообщались</th><th class="n">Встречи</th><th class="n">Оплаты</th><th class="n">Сумма</th><th class="n">В оплату</th><th class="n">Выручка на лид</th></tr></thead><tbody>';
+    if (!list.length) h += '<tr><td colspan="9" class="empty">Ничего не найдено</td></tr>';
+    for (const { b, i } of list) {
+      const open = CH.open.has(String(i));
+      const conv = b.leads ? chPctTxt(b.paid / b.leads, 2) : chND;
+      const rpl = b.leads ? fmtRub(Math.round(b.sum / b.leads)) : chND;
+      h += `<tr class="ch-row${open ? ' ch-open' : ''}" data-i="${i}" tabindex="0" aria-expanded="${open}"><td class="ch-bn"><span class="ch-bn-in"><span class="ch-chev"></span><span><span class="ch-bname">${esc(b.name)}</span><span class="ch-btype"><i style="background:${chColor(b.type)}"></i>${esc(b.type)}</span></span></span></td>` +
+        `<td class="n" data-l="Лиды">${chNum(b.leads)}</td><td class="n" data-l="Группа 4+">${chNum(b.g4)}</td><td class="n" data-l="Пообщались">${chNum(b.talked)}</td><td class="n" data-l="Встречи">${chNum(b.meetings)}</td><td class="n" data-l="Оплаты">${chNum(b.paid)}</td><td class="n" data-l="Сумма">${chRub(b.sum)}</td><td class="n" data-l="В оплату">${conv}</td><td class="n" data-l="На лид">${rpl}</td></tr>`;
+      if (open) h += `<tr class="ch-dr"><td colspan="9">${chDetail(b)}</td></tr>`;
+    }
+    h += '</tbody></table>';
+    $('#chTable').innerHTML = h;
+    const U = D.unique;
+    $('#chTotal').innerHTML = `<b>Итого без повторов:</b> ${fmt(U.leads)} лидов · ${fmt(U.paid)} оплат · ${fmtRub(U.sum)}. <span class="muted">Сумма по строкам больше: ${fmt(D.rowSum.leads)} лидов и ${fmt(D.rowSum.paid)} оплат на ${fmtRub(D.rowSum.sum)}, потому что часть сделок входит сразу в две базы.</span>`;
+  }
 
   boot();
 })();

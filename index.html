@@ -72,6 +72,8 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.5"/></svg>Теги</button>
         <button type="button" role="tab" data-v="tagmove" aria-selected="false" id="viewTagmoveBtn" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12M3 12h8M3 17h4M17 5l4 4-4 4M21 9h-8"/></svg>Движение по тегам</button>
+        <button type="button" role="tab" data-v="channels" aria-selected="false" id="viewChannelsBtn" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16l-6 8v6l-4 2v-8z"/></svg>Эффективность каналов</button>
       </nav>
 
       <div id="viewActivity">
@@ -345,6 +347,54 @@
           </dl></div>
         </details>
       </div><!-- /viewTagmove -->
+
+      <!-- ===================== Эффективность каналов ===================== -->
+      <div id="viewChannels" hidden>
+        <section class="hero">
+          <div>
+            <h1>Эффективность каналов</h1>
+            <p class="muted">Какие базы и каналы приводят лиды, встречи и оплаты — чтобы понять, на что делать ставку в 2027</p>
+          </div>
+          <span class="asof" id="chAsOf">Данные на —</span>
+        </section>
+        <section class="ch-kpis" id="chKpis"></section>
+        <section class="card ch-card">
+          <div class="card-h"><h2>Воронка по типам каналов</h2><span class="muted sm">Сколько лидов дошло до каждого шага</span></div>
+          <div class="ch-funnel" id="chFunnel"></div>
+        </section>
+        <section class="card ch-card">
+          <div class="card-h"><h2>Сравнение каналов</h2>
+            <div class="seg seg-sm" id="chCmpSeg" role="tablist" aria-label="Показатель сравнения">
+              <button type="button" data-k="pay" class="on" role="tab">Конверсия в оплату</button>
+              <button type="button" data-k="rev" role="tab">Выручка на лид</button>
+              <button type="button" data-k="meet" role="tab">Конверсия во встречу</button>
+              <button type="button" data-k="talk" role="tab">Доля, с кем пообщались</button>
+            </div>
+          </div>
+          <div class="ch-lead" id="chLead"></div>
+          <div class="ch-cmp" id="chCmp"></div>
+        </section>
+        <section class="card ch-card">
+          <div class="card-h wrap"><h2>Базы и каналы <span class="muted sm" id="chCount"></span></h2>
+            <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="chQ" type="search" placeholder="Найти базу" aria-label="Найти базу"></label>
+          </div>
+          <div class="chips ch-chips" id="chTypes"></div>
+          <div class="muted sm ch-hint">Нажмите на строку, чтобы увидеть описание базы, как её найти в CRM и причины закрытия.</div>
+          <div class="ch-wrap" id="chTable"></div>
+          <div class="ch-total" id="chTotal"></div>
+        </section>
+        <details class="card method">
+          <summary><h2>Как читать</h2></summary>
+          <div class="method-body"><dl>
+            <dt>Итоги</dt><dd>Одна сделка может входить сразу в две базы, поэтому сумма по базам больше числа разных сделок. В итогах сверху считаются разные сделки, без повторов.</dd>
+            <dt>Группа 4+</dt><dd>Лиды с группой компании 4 и выше.</dd>
+            <dt>Пообщались</dt><dd>Лиды, с которыми удалось связаться.</dd>
+            <dt>Конверсия в оплату</dt><dd>Оплаты от всех лидов базы или канала.</dd>
+            <dt>Выручка на лид</dt><dd>Сумма оплат, делённая на число лидов.</dd>
+            <dt>Нет данных</dt><dd>Если по базе цифры не собраны, так и написано — это не ноль.</dd>
+          </dl></div>
+        </details>
+      </div><!-- /viewChannels -->
     </main>
 
     <footer class="footer">
