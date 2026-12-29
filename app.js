@@ -1885,10 +1885,16 @@
     const D = S.data.channels;
     initChannels();
     $('#chAsOf').textContent = 'Данные на ' + D.asOf;
+    const outside = D.outsideTm || 0;
+    $('#footSrc').textContent = outside
+      ? 'Источник: AmoCRM, воронка «Телемаркетинг» и другие воронки («Оборонка 1 итерация»: ' + fmt(outside) + '); таблица «PRE SALE Оплаты».'
+      : 'Источник: AmoCRM, воронка Телемаркетинг.';
+    const asParts = String(D.asOf || '').split('.');
+    $('#footUpd').textContent = dLong(D.updated || (asParts.length === 3 ? asParts.reverse().join('-') : D.asOf));
     const U = D.unique;
     const kpi = (t, v, foot, c) => '<div class="kpi ch-kpi" style="--kc:' + c + '"><div class="kpi-top">' + t + '</div><div class="kpi-val' + (v == null ? ' na' : '') + '">' + (v == null ? 'нет данных' : v) + '</div><div class="kpi-foot">' + foot + '</div></div>';
     $('#chKpis').innerHTML =
-      kpi('Лиды', fmt(U.leads), 'уникальные сделки', 'var(--accent)') +
+      kpi('Лиды', fmt(U.leads), outside ? 'уникальные сделки, включая ' + fmt(outside) + ' из других воронок' : 'уникальные сделки', 'var(--accent)') +
       kpi('Удалось связаться', fmt(U.talked), chPctTxt(chPct(U.talked, U.leads)) + ' от лидов', 'var(--m2)') +
       kpi('Встречи', fmt(U.meetings), chPctTxt(chPct(U.meetings, U.leads)) + ' от лидов', 'var(--m3)') +
       kpi('На ожидании решения', fmt(U.hold), 'после встречи, оплаты ещё нет', '#c47b16') +
@@ -2015,7 +2021,7 @@
     }
     $('#chTable').innerHTML = h;
     const U = D.unique;
-    $('#chTotal').innerHTML = '<b>Итого без повторов:</b> ' + fmt(U.leads) + ' лидов · ' + fmt(U.talked) + ' удалось связаться · ' + fmt(U.meetings) + ' встреч · ' + fmt(U.hold) + ' на ожидании решения · ' + fmt(U.paid) + ' оплат.';
+    $('#chTotal').innerHTML = '<b>Итого без повторов:</b> ' + fmt(U.leads) + ' лидов · ' + fmt(U.talked) + ' удалось связаться · ' + fmt(U.meetings) + ' встреч · ' + fmt(U.hold) + ' на ожидании решения · ' + fmt(U.paid) + ' оплат.' + (D.outsideTm ? ' В итог входят ' + fmt(D.outsideTm) + ' сделок «Оборонка 1 итерация» из других воронок.' : '');
   }
 
   function renderChCmp() {
@@ -2026,7 +2032,8 @@
       talk: { t: 'Доля, с кем удалось связаться', f: (g) => chPct(g.talked, g.leads), txt: (g) => chPctTxt(chPct(g.talked, g.leads), 1), sub: (g) => fmt(g.talked) + ' из ' + fmt(g.leads) },
     };
     const M = metrics[CH.cmp] || metrics.pay;
-    const rows = D.groups.map((g, gi) => ({ g, col: chColor(gi), v: M.f(g) || 0 })).sort((a, b) => b.v - a.v || b.g.leads - a.g.leads);
+    // «Без базы» — не канал, в сравнение и рейтинг не входит.
+    const rows = D.groups.map((g, gi) => ({ g, col: chColor(gi), v: M.f(g) || 0 })).filter((r) => r.g.id !== 'bez').sort((a, b) => b.v - a.v || b.g.leads - a.g.leads);
     const max = Math.max(...rows.map((r) => r.v), 1e-9);
     const top = rows[0];
     const zero = rows.filter((r) => r.v === 0);
