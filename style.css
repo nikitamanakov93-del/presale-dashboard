@@ -467,14 +467,14 @@ td.co .rsub{font-weight:500;max-width:420px;white-space:normal}
 .tt tfoot td.tt-arch-note{font-weight:500;font-size:12.5px;color:var(--muted);padding-top:10px;padding-bottom:6px;white-space:normal}
 
 /* Эффективность каналов */
-.ch-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.ch-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .ch-kpi{padding:14px 16px 12px}
 .ch-kpi .kpi-val{font-size:28px;margin:8px 0 2px}
 .ch-kpi .kpi-val.na{font-size:18px;margin:14px 0 6px}
 .ch-card{margin-bottom:16px}
 .ch-nd{color:var(--muted);font-weight:500;font-size:.92em;white-space:nowrap}
 .ch-funnel{display:flex;flex-direction:column;gap:6px}
-.ch-fh,.ch-fr{display:grid;grid-template-columns:minmax(150px,1.3fr) repeat(5,minmax(0,1fr)) minmax(110px,1fr);gap:10px;align-items:center}
+.ch-fh,.ch-fr{display:grid;grid-template-columns:minmax(140px,1.2fr) repeat(6,minmax(0,1fr)) minmax(100px,1fr);gap:10px;align-items:center}
 .ch-fh{font-size:12px;font-weight:650;color:var(--muted);padding:0 6px 4px;border-bottom:1px solid var(--line)}
 .ch-fs{position:relative}
 .ch-arr{position:absolute;right:-4px;color:var(--muted);font-weight:400}
@@ -553,7 +553,6 @@ tr.ch-dr>td{padding:0;background:color-mix(in srgb,var(--accent-soft) 45%,transp
 }
 @media (max-width:640px){
   .ch-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .ch-kpis .ch-kpi:last-child{grid-column:1/-1}
   .ch-kpi .kpi-val{font-size:24px}
   .views{flex-wrap:wrap}
   .views button{flex:1 1 40%;font-size:13px;padding:8px 8px}
@@ -572,3 +571,17 @@ tr.ch-dr>td{padding:0;background:color-mix(in srgb,var(--accent-soft) 45%,transp
 }
 
 @media (max-width:900px){.ch-cname{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}.ch-cn{flex-wrap:wrap}}
+
+.ch-preview-note{margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ch-onote{margin:0 0 8px}
+.ch-osub{margin-top:10px}
+.ch-osub ul{margin-top:4px}
+.ch-kpi .kpi-top{line-height:1.25}
+
+.ch-fh .ch-fs{padding-right:12px;line-height:1.25}
+.ch-arr{right:0}
+
+.ch-hold ul{gap:4px 16px}
+.ch-hold a{color:inherit;text-decoration:none}
+.ch-hold a:hover{text-decoration:underline}
+.ch-hold li em{margin-left:auto;text-align:right}
