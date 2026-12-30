@@ -1843,7 +1843,7 @@
   /* ---------------- Эффективность каналов ---------------- */
 
 
-  const CH = { sort: 'default', cmp: 'pay', q: '', openG: new Set(), openB: new Set(), showAll: new Set(), wired: false };
+  const CH = { sort: 'default', q: '', openG: new Set(), openB: new Set(), showAll: new Set(), wired: false };
   const CH_COLORS = ['#4f46e5', '#0ea5a4', '#f59e0b', '#e11d48', '#7c3aed', '#0284c7', '#65a30d', '#db2777', '#ea580c', '#64748b'];
   const chND = '<span class="ch-nd">нет данных</span>';
   const chPct = (a, b) => (a == null || !b ? null : a / b);
@@ -1860,7 +1860,6 @@
       $$('#chSortSeg button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
       renderChTree();
     };
-    $('#chCmpSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; CH.cmp = b.dataset.k; segOn('#chCmpSeg', b); renderChCmp(); };
     $('#chTable').onclick = (e) => {
       if (e.target.closest('a')) return;
       const more = e.target.closest('.ch-more');
@@ -1906,7 +1905,6 @@
       kpi('На ожидании решения', fmt(U.hold), 'после встречи, оплаты ещё нет', '#c47b16') +
       kpi('Оплаты', fmt(U.paid), chPctTxt(chPct(U.paid, U.leads), 2) + ' от лидов', 'var(--good)');
     renderChTree();
-    renderChCmp();
   }
 
   function chStepCells(item, col, subLabel, group = null) {
@@ -2105,33 +2103,5 @@
     $('#chTotal').innerHTML = '<b>Итого без повторов:</b> ' + fmt(U.leads) + ' лидов · ' + fmt(U.talked) + ' удалось связаться · ' + fmt(U.meetings) + ' встреч · ' + fmt(U.hold) + ' на ожидании решения · ' + fmt(U.paid) + ' оплат · сумма оплат ' + chMoney(U.sum) + '.' + (D.groups.some((g) => (g.sum || 0) > 0) && D.groups.reduce((s, g) => s + (g.sum || 0), 0) !== U.sum ? ' * Есть оплаты, которые входят в несколько групп или связаны с несколькими сделками; в итоге каждая оплата учтена один раз.' : '') + (D.outsideTm ? ' В итог входят ' + fmt(D.outsideTm) + ' сделок «Оборонка 1 итерация» из других воронок.' : '');
   }
 
-  function renderChCmp() {
-    const D = S.data.channels;
-    const metrics = {
-      pay:  { t: 'Конверсия в оплату', f: (g) => chPct(g.paid, g.leads), txt: (g) => chPctTxt(chPct(g.paid, g.leads), 2), sub: (g) => fmt(g.paid) + ' из ' + fmt(g.leads) },
-      meet: { t: 'Конверсия во встречу', f: (g) => chPct(g.meetings, g.leads), txt: (g) => chPctTxt(chPct(g.meetings, g.leads), 2), sub: (g) => fmt(g.meetings) + ' из ' + fmt(g.leads) },
-      talk: { t: 'Доля, с кем удалось связаться', f: (g) => chPct(g.talked, g.leads), txt: (g) => chPctTxt(chPct(g.talked, g.leads), 1), sub: (g) => fmt(g.talked) + ' из ' + fmt(g.leads) },
-    };
-    const M = metrics[CH.cmp] || metrics.pay;
-    // «Без базы» — не канал, в сравнение и рейтинг не входит.
-    const rows = D.groups.map((g, gi) => ({ g, col: chColor(gi), v: M.f(g) || 0 })).filter((r) => r.g.id !== 'bez').sort((a, b) => b.v - a.v || b.g.leads - a.g.leads);
-    const max = Math.max(...rows.map((r) => r.v), 1e-9);
-    const top = rows[0];
-    const zero = rows.filter((r) => r.v === 0);
-    const nonZero = rows.filter((r) => r.v > 0);
-    const weak = nonZero.length > 1 ? nonZero[nonZero.length - 1] : null;
-    const pill = (r) => '<span class="ch-zp"><i style="background:' + r.col + '"></i>' + esc(r.g.name) + '</span>';
-    let lead = '<div class="ch-lb best"><div class="ch-lb-l">Лидер</div><div class="ch-lb-n"><i style="background:' + top.col + '"></i>' + esc(top.g.name) + '</div><div class="ch-lb-v">' + M.txt(top.g) + ' <span>' + M.sub(top.g) + '</span></div></div>';
-    if (weak) lead += '<div class="ch-lb"><div class="ch-lb-l">' + (CH.cmp === 'pay' ? 'Слабее всех среди каналов с оплатами' : 'Слабее всех') + '</div><div class="ch-lb-n"><i style="background:' + weak.col + '"></i>' + esc(weak.g.name) + '</div><div class="ch-lb-v">' + M.txt(weak.g) + ' <span>' + M.sub(weak.g) + '</span></div></div>';
-    if (zero.length) lead += '<div class="ch-lb out"><div class="ch-lb-l">Аутсайдеры: ' + (CH.cmp === 'pay' ? 'оплат нет' : 'встреч нет') + '</div><div class="ch-lb-n">' + zero.map(pill).join('') + '</div></div>';
-    $('#chLead').innerHTML = lead;
-    $('#chCmp').innerHTML = rows.map((r, i) => {
-      const w = r.v > 0 ? Math.max(2, (r.v / max) * 100) : 0;
-      const tag = i === 0 ? '<span class="ch-tag best">лидер</span>' : (r.v === 0 && CH.cmp === 'pay' ? '<span class="ch-tag out">аутсайдер</span>' : '');
-      return '<div class="ch-cr"><div class="ch-cn"><span class="ch-rank">' + (i + 1) + '</span><i style="background:' + r.col + '"></i><span class="ch-cname">' + esc(r.g.name) + '</span>' + tag + '</div>' +
-        '<div class="ch-cb"><i style="width:' + w.toFixed(1) + '%;background:' + r.col + '"></i></div>' +
-        '<div class="ch-cv"><b>' + M.txt(r.g) + '</b><span>' + M.sub(r.g) + '</span></div></div>';
-    }).join('');
-  }
   boot();
 })();
