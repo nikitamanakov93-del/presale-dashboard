@@ -623,3 +623,41 @@ table.ch-deals td.ch-why{color:var(--muted);font-size:12px}
   table.ch-deals{font-size:11.5px}
   table.ch-deals th,table.ch-deals td{padding:5px 6px}
 }
+
+/* Сумма оплат и сортировка — Эффективность каналов */
+.ch-sortbar{display:flex;align-items:center;gap:10px;margin:10px 0 4px;flex-wrap:wrap}
+.ch-sortbar .seg{justify-content:flex-start}
+.ch-fh6,.ch-fr6{grid-template-columns:minmax(190px,1.45fr) repeat(6,minmax(72px,1fr)) minmax(112px,1.25fr)}
+.ch-fc.ch-fsum7 .ch-fv{font-size:14px;white-space:nowrap}
+.ch-shared{color:var(--muted);font-weight:700}
+table.ch-deals .ch-deal-sum{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (max-width:1100px) and (min-width:901px){
+ .ch-fh6,.ch-fr6{grid-template-columns:minmax(130px,1.2fr) repeat(6,minmax(62px,1fr)) minmax(100px,1.3fr);gap:6px}
+ .ch-fc.ch-fsum7 .ch-fv{font-size:12.5px}
+}
+@media (max-width:900px){
+ .ch-fh6{display:none}
+ .ch-fr6{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px}
+ .ch-fr6 .ch-fsum7{grid-column:1/-1}
+ .ch-sub.ch-fr6{padding:8px}
+}
+@media (max-width:640px){
+ .ch-fr6{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .ch-sortbar{align-items:flex-start;flex-direction:column;gap:5px}
+ .ch-sortbar .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .ch-sortbar .seg button{padding:7px 6px;white-space:normal;text-align:center}
+ .ch-fc.ch-fsum7 .ch-fv{font-size:15px}
+}
+
+@media (max-width:640px){
+ table.ch-deals,table.ch-deals tbody{display:block;width:100%}
+ table.ch-deals thead{display:none}
+ table.ch-deals tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;padding:8px 10px;border-bottom:1px solid var(--line)}
+ table.ch-deals tr:last-child{border-bottom:0}
+ table.ch-deals td{display:block;padding:0;border:0;min-width:0;overflow-wrap:anywhere;text-align:left}
+ table.ch-deals td:first-child{grid-column:1/-1;font-size:13px}
+ table.ch-deals td.ch-why{grid-column:1/-1}
+ table.ch-deals td.ch-deal-sum{grid-column:1/-1;text-align:left;white-space:normal;font-weight:600}
+ table.ch-deals td.ch-deal-sum::before{content:"Сумма оплат: ";font-weight:400;color:var(--muted)}
+ table.ch-deals td.ch-deal-sum.muted{display:none}
+}

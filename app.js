@@ -1843,7 +1843,7 @@
   /* ---------------- Эффективность каналов ---------------- */
 
 
-  const CH = { cmp: 'pay', q: '', openG: new Set(), openB: new Set(), showAll: new Set(), wired: false };
+  const CH = { sort: 'default', cmp: 'pay', q: '', openG: new Set(), openB: new Set(), showAll: new Set(), wired: false };
   const CH_COLORS = ['#4f46e5', '#0ea5a4', '#f59e0b', '#e11d48', '#7c3aed', '#0284c7', '#65a30d', '#db2777', '#ea580c', '#64748b'];
   const chND = '<span class="ch-nd">нет данных</span>';
   const chPct = (a, b) => (a == null || !b ? null : a / b);
@@ -1854,6 +1854,12 @@
     if (CH.wired) return;
     CH.wired = true;
     $('#chQ').oninput = (e) => { CH.q = e.target.value.trim().toLowerCase(); renderChTree(); };
+    $('#chSortSeg').onclick = (e) => {
+      const b = e.target.closest('button[data-sort]'); if (!b) return;
+      CH.sort = b.dataset.sort;
+      $$('#chSortSeg button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+      renderChTree();
+    };
     $('#chCmpSeg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; CH.cmp = b.dataset.k; segOn('#chCmpSeg', b); renderChCmp(); };
     $('#chTable').onclick = (e) => {
       if (e.target.closest('a')) return;
@@ -1903,7 +1909,7 @@
     renderChCmp();
   }
 
-  function chStepCells(item, col, subLabel) {
+  function chStepCells(item, col, subLabel, group = null) {
     const steps = [['leads', 'Лиды'], ['g4', 'Группа 4+'], ['talked', 'Удалось связаться'], ['meetings', 'Встречи'], ['hold', 'На ожидании решения'], ['paid', 'Оплаты']];
     return steps.map(([k, lbl], i) => {
       const v = item[k];
@@ -1912,7 +1918,64 @@
       return '<div class="ch-fc" data-l="' + lbl + '"><div class="ch-fv">' + (v == null ? chND : fmt(v)) + '</div>' +
         '<div class="ch-fb"><i style="width:' + w.toFixed(1) + '%;background:' + col + '"></i></div>' +
         '<div class="ch-fp">' + share + '</div></div>';
-    }).join('');
+    }).join('') + chSumCell(item, col, group);
+  }
+  function chSumCell(item, col, group) {
+    const D = S.data.channels;
+    const v = item.sum;
+    const total = D.unique.sum;
+    const w = total && v ? Math.max(3, Math.min(100, (v / total) * 100)) : 0;
+    const share = v == null || !total ? '' : chPctTxt(v / total, 1) + ' от всех оплат';
+    const pay = D.pay || {};
+    const info = chPayInfo(D);
+    const seen = new Set(), shared = [];
+    const ids = group ? group.bases.flatMap((b) => b.dealIds || []) : (item.dealIds || []);
+    ids.forEach((id) => Object.entries(pay[String(id)] || {}).forEach(([p, a]) => {
+      if (seen.has(p)) return;
+      seen.add(p);
+      const gs = [...(info.groups[p] || [])];
+      const other = group ? gs.filter((n) => n !== group.name) : [];
+      const ds = [...(info.deals[p] || [])];
+      if (other.length || ds.length > 1) shared.push((D.deals[String(id)] || ['Сделка #' + id])[0] + ' — ' + fmtRub(a) + (other.length ? ' (также: ' + other.join(', ') + ')' : ' (одна оплата у связанных сделок)'));
+    }));
+    let tip = v == null ? 'Нет данных об оплатах' : 'Сумма оплат: ' + fmtRub(v);
+    if (shared.length) tip += '. Повторяется в других группах или связанных сделках, в общем итоге учитывается один раз: ' + shared.join('; ') + '.';
+    return '<div class="ch-fc ch-fsum7" data-l="Сумма оплат" title="' + esc(tip) + '"><div class="ch-fv">' + chMoney(v) + '</div>' +
+      '<div class="ch-fb"><i style="width:' + w.toFixed(1) + '%;background:' + col + '"></i></div>' +
+      '<div class="ch-fp">' + share + (shared.length ? ' <span class="ch-shared" aria-label="есть общие оплаты">*</span>' : '') + '</div></div>';
+  }
+
+  function chPayIndex(D) {
+    if (D._payIndex) return D._payIndex;
+    const groups = {}, deals = {};
+    const pay = D.pay || {};
+    D.groups.forEach((g) => {
+      const seenDeals = new Set(), seenBases = new Set();
+      g.bases.forEach((b) => (b.dealIds || []).forEach((id) => {
+        Object.keys(pay[String(id)] || {}).forEach((p) => {
+          (groups[p] = groups[p] || new Set()).add(g.name);
+          (deals[p] = deals[p] || new Set()).add(Number(id));
+        });
+      }));
+    });
+    return { groups, deals };
+  }
+  let CH_PAY = null, CH_PAY_D = null;
+  function chPayInfo(D) {
+    if (CH_PAY_D !== D || !CH_PAY) { CH_PAY = chPayIndex(D); CH_PAY_D = D; }
+    return CH_PAY;
+  }
+  function chMoney(v) { return v == null ? chND : fmtRub(v); }
+  function chSort(arr, get = (x) => x) {
+    const k = CH.sort;
+    if (!k || k === 'default') return arr;
+    return arr.map((x, i) => ({ x, i })).sort((a, b) => {
+      const av = get(a.x)[k], bv = get(b.x)[k];
+      if (av == null && bv == null) return a.i - b.i;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      return (bv - av) || (a.i - b.i);
+    }).map((o) => o.x);
   }
 
   function chBaseDetail(b, D) {
@@ -1945,11 +2008,11 @@
       const hasWhy = list.some((id) => D.deals[String(id)] && D.deals[String(id)][3]);
       const lim = CH.showAll.has(b.id) ? list.length : Math.min(list.length, 50);
       h += '<div class="ch-db ch-origin ch-deals-wrap"><div class="ch-dt">Сделки · ' + fmt(list.length) + (filt.length && filt.length !== ids.length ? ' из ' + fmt(ids.length) : '') + '</div>';
-      h += '<div class="ch-deals-scroll"><table class="ch-deals"><thead><tr><th>Компания</th><th>Менеджер</th><th>Этап</th>' + (hasWhy ? '<th>Откуда</th>' : '') + '</tr></thead><tbody>';
+      h += '<div class="ch-deals-scroll"><table class="ch-deals"><thead><tr><th>Компания</th><th>Менеджер</th><th>Этап</th>' + (hasWhy ? '<th>Откуда</th>' : '') + '<th class="ch-deal-sum">Сумма оплат</th></tr></thead><tbody>';
       for (let k = 0; k < lim; k++) {
         const id = list[k];
         const d = D.deals[String(id)] || ['Сделка #' + id, '—', '—'];
-        h += '<tr><td><a href="https://nikolaybelov.amocrm.ru/leads/detail/' + Number(id) + '" target="_blank" rel="noopener">' + esc(d[0]) + '</a></td><td>' + esc(d[1]) + '</td><td>' + esc(d[2]) + '</td>' + (hasWhy ? '<td class="ch-why">' + esc(d[3] || '') + '</td>' : '') + '</tr>';
+        h += '<tr><td><a href="https://nikolaybelov.amocrm.ru/leads/detail/' + Number(id) + '" target="_blank" rel="noopener">' + esc(d[0]) + '</a></td><td>' + esc(d[1]) + '</td><td>' + esc(d[2]) + '</td>' + (hasWhy ? '<td class="ch-why">' + esc(d[3] || '') + '</td>' : '') + chDealSum(id, D) + '</tr>';
       }
       h += '</tbody></table></div>';
       if (lim < list.length) {
@@ -1961,10 +2024,27 @@
     return h;
   }
 
+  function chDealSum(id, D) {
+    if (!D.pay) return '<td class="ch-deal-sum">' + chND + '</td>';
+    const entries = Object.entries(D.pay[String(id)] || {});
+    if (!entries.length) return '<td class="ch-deal-sum muted">—</td>';
+    const missing = entries.some(([, a]) => a == null);
+    const amount = entries.reduce((s, [, a]) => s + (a || 0), 0);
+    const info = chPayInfo(D);
+    const tips = [];
+    entries.forEach(([p, a]) => {
+      const gs = [...(info.groups[p] || [])];
+      const ds = [...(info.deals[p] || [])].filter((x) => x !== Number(id));
+      if (gs.length > 1) tips.push('Оплата учитывается в группах: ' + gs.join(', ') + '. В общем итоге — один раз.');
+      if (ds.length) tips.push('Та же оплата у связанной сделки: ' + ds.map((x) => (D.deals[String(x)] || ['#' + x])[0]).join(', ') + '.');
+    });
+    return '<td class="ch-deal-sum"' + (tips.length ? ' title="' + esc(tips.join(' ')) + '"' : '') + '>' + (missing ? chND : fmtRub(amount)) + (tips.length ? ' <span class="ch-shared">*</span>' : '') + '</td>';
+  }
+
   function renderChTree() {
     const D = S.data.channels;
     const q = CH.q;
-    const steps = ['Лиды', 'Группа 4+', 'Удалось связаться', 'Встречи', 'На ожидании решения', 'Оплаты'];
+    const steps = ['Лиды', 'Группа 4+', 'Удалось связаться', 'Встречи', 'На ожидании решения', 'Оплаты', 'Сумма оплат'];
     let totalBases = 0;
     const visible = [];
     for (let gi = 0; gi < D.groups.length; gi++) {
@@ -1988,26 +2068,27 @@
         totalBases += bMatches.length;
       }
     }
+    visible.splice(0, visible.length, ...chSort(visible, (o) => o.g));
     $('#chCount').textContent = '· ' + visible.length + ' групп, ' + totalBases + ' баз';
     if (!visible.length) {
       $('#chTable').innerHTML = '<div class="empty">Ничего не найдено</div>';
       $('#chTotal').innerHTML = '';
       return;
     }
-    let h = '<div class="ch-fh ch-fh6"><div></div>' + steps.map((s, i) => '<div class="ch-fs">' + s + (i < steps.length - 1 ? '<span class="ch-arr">→</span>' : '') + '</div>').join('') + '</div>';
+    let h = '<div class="ch-fh ch-fh6"><div></div>' + steps.map((s, i) => '<div class="ch-fs">' + s + (i < steps.length - 2 ? '<span class="ch-arr">→</span>' : '') + '</div>').join('') + '</div>';
     for (const { g, col, bases, autoOpen } of visible) {
       const openG = autoOpen || CH.openG.has(g.id);
       const nB = g.bases.length;
       const subLbl = nB === 1 ? '1 база' : nB + (nB % 10 >= 2 && nB % 10 <= 4 && (nB % 100 < 10 || nB % 100 >= 20) ? ' базы' : ' баз');
       h += '<div class="ch-fr ch-fr6 ch-grp' + (openG ? ' ch-open' : '') + '" data-g="' + esc(g.id) + '" tabindex="0" role="button" aria-expanded="' + openG + '">' +
         '<div class="ch-fn"><span class="ch-chev"></span><i style="background:' + col + '"></i><span>' + esc(g.name) + '</span></div>' +
-        chStepCells(g, col, subLbl) + '</div>';
+        chStepCells(g, col, subLbl, g) + '</div>';
       if (openG) {
         if (bases.length === 1 && nB === 1) {
           h += '<div class="ch-panel">' + chBaseDetail(bases[0], D) + '</div>';
         } else {
           h += '<div class="ch-children" style="--gc:' + col + '">';
-          for (const b of bases) {
+          for (const b of chSort(bases)) {
             const openB = CH.openB.has(b.id) || (q && !g.name.toLowerCase().includes(q) && !b.name.toLowerCase().includes(q));
             const dealLbl = b.leads == null ? '' : fmt(b.leads) + (b.leads % 10 === 1 && b.leads % 100 !== 11 ? ' сделка' : (b.leads % 10 >= 2 && b.leads % 10 <= 4 && (b.leads % 100 < 10 || b.leads % 100 >= 20) ? ' сделки' : ' сделок'));
             h += '<div class="ch-fr ch-fr6 ch-sub' + (openB ? ' ch-open' : '') + '" data-b="' + esc(b.id) + '" tabindex="0" role="button" aria-expanded="' + openB + '">' +
@@ -2021,7 +2102,7 @@
     }
     $('#chTable').innerHTML = h;
     const U = D.unique;
-    $('#chTotal').innerHTML = '<b>Итого без повторов:</b> ' + fmt(U.leads) + ' лидов · ' + fmt(U.talked) + ' удалось связаться · ' + fmt(U.meetings) + ' встреч · ' + fmt(U.hold) + ' на ожидании решения · ' + fmt(U.paid) + ' оплат.' + (D.outsideTm ? ' В итог входят ' + fmt(D.outsideTm) + ' сделок «Оборонка 1 итерация» из других воронок.' : '');
+    $('#chTotal').innerHTML = '<b>Итого без повторов:</b> ' + fmt(U.leads) + ' лидов · ' + fmt(U.talked) + ' удалось связаться · ' + fmt(U.meetings) + ' встреч · ' + fmt(U.hold) + ' на ожидании решения · ' + fmt(U.paid) + ' оплат · сумма оплат ' + chMoney(U.sum) + '.' + (D.groups.some((g) => (g.sum || 0) > 0) && D.groups.reduce((s, g) => s + (g.sum || 0), 0) !== U.sum ? ' * Есть оплаты, которые входят в несколько групп или связаны с несколькими сделками; в итоге каждая оплата учтена один раз.' : '') + (D.outsideTm ? ' В итог входят ' + fmt(D.outsideTm) + ' сделок «Оборонка 1 итерация» из других воронок.' : '');
   }
 
   function renderChCmp() {
